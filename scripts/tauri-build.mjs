@@ -96,6 +96,27 @@ if (process.platform === "linux") {
   }
 }
 
+// 8b. macOS: keep only this target's better-sqlite3 prebuild (same reasoning as
+//     the Linux pruning above). The Windows/Linux .node files are never loaded
+//     on macOS, and step 9 can't sign them reliably: codesign stores a
+//     non-Mach-O file's signature in xattrs and rejects the file ("timestamps
+//     differ by N seconds - check your system clock") once its preserved
+//     mtime and its ctime are more than a few minutes apart, which a slow local
+//     build easily exceeds.
+if (process.platform === "darwin") {
+  const prebuildsDir = path.join(ROOT, "src-tauri/resources/server/node_modules/better-sqlite3/prebuilds");
+  if (existsSync(prebuildsDir)) {
+    const keep = `darwin-${npmArch}.node`;
+    console.log(`\n▶ Pruning better-sqlite3 prebuilds to ${keep}`);
+    for (const file of readdirSync(prebuildsDir)) {
+      if (file !== keep) {
+        rmSync(path.join(prebuildsDir, file));
+        console.log(`  removed: ${file}`);
+      }
+    }
+  }
+}
+
 // 9. macOS: re-sign all .node files in the server bundle with a secure timestamp.
 //    Pre-built native binaries (e.g. sharp) ship unsigned or without a timestamp,
 //    which causes Apple notarization to fail with "signature does not include a
