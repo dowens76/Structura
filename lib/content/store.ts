@@ -13,7 +13,6 @@ import { PACKS, getPack } from "./catalog";
 import {
   CONTENT_DIR,
   HAS_DEDICATED_CONTENT_DIR,
-  MANIFEST_CACHE_PATH,
   STATE_PATH,
   packPath,
 } from "./paths";
@@ -63,7 +62,7 @@ export interface InstallProgress {
 }
 
 export class ContentStoreError extends Error {
-  constructor(message: string, readonly code: "not_writable" | "unknown_pack" | "checksum" | "size" | "download" | "manifest") {
+  constructor(message: string, readonly code: "not_writable" | "unknown_pack" | "checksum" | "size" | "download" | "manifest" | "busy" | "archive") {
     super(message);
     this.name = "ContentStoreError";
   }
@@ -233,60 +232,92 @@ async function installFromStream(
   onContentChanged(id, "installed");
 }
 
-/** Download one pack described by the manifest. */
-async function downloadPack(id: string, entry: ManifestPack): Promise<void> {
-  const res = await fetch(entry.url, { redirect: "follow" });
-  if (!res.ok || !res.body) {
-    throw new ContentStoreError(`${id}: download failed (HTTP ${res.status})`, "download");
-  }
-  const p = progress.get(id)!;
-  p.status = "downloading";
-  p.totalBytes = entry.gzBytes;
-
-  const counter = new Transform({
+/** A pass-through stream that adds the bytes flowing through it to `p.receivedBytes`. */
+function progressCounter(p: InstallProgress): Transform {
+  return new Transform({
     transform(chunk: Buffer, _enc, cb) {
       p.receivedBytes += chunk.length;
       cb(null, chunk);
     },
   });
-  const body = Readable.fromWeb(res.body as import("stream/web").ReadableStream<Uint8Array>).pipe(counter);
-  await installFromStream(id, body, entry, entry.url.endsWith(".gz"));
+}
+
+function isBusy(id: string): boolean {
+  const s = progress.get(id)?.status;
+  return s === "queued" || s === "downloading" || s === "verifying";
+}
+
+/**
+ * Add an install to the shared queue (one install at a time, in order).
+ * `open` supplies the pack's bytes; they're counted for progress, then
+ * verified and installed by installFromStream. Returns immediately.
+ */
+function enqueueInstall(
+  id: string,
+  entry: ManifestPack,
+  open: () => Promise<{ stream: Readable; gzipped: boolean }>,
+): void {
+  if (isBusy(id)) return;
+  progress.set(id, { status: "queued", receivedBytes: 0, totalBytes: entry.gzBytes });
+  g.__structuraContentQueue = (g.__structuraContentQueue ?? Promise.resolve()).then(async () => {
+    const p = progress.get(id)!;
+    try {
+      const { stream, gzipped } = await open();
+      p.status = "downloading";
+      await installFromStream(id, stream.pipe(progressCounter(p)), entry, gzipped);
+      p.status = "done";
+    } catch (e) {
+      p.status = "error";
+      p.error = e instanceof Error ? e.message : String(e);
+      console.error(`[content] install ${id} failed:`, e);
+    }
+  });
+}
+
+/** Resolves when every queued install has finished (for tests and scripts). */
+export function whenIdle(): Promise<void> {
+  return g.__structuraContentQueue ?? Promise.resolve();
 }
 
 /**
  * Queue downloads for the given packs. Returns immediately; poll
- * getProgress() for status. Installs run one at a time, in the order queued.
+ * getProgress() for status.
  */
 export function queueInstall(ids: string[], manifest: ContentManifest): void {
   assertWritable();
   for (const id of ids) {
     requirePack(id);
-    const entry = manifest.packs[id];
-    if (!entry) throw new ContentStoreError(`${id} is not in the content manifest`, "manifest");
+    if (!manifest.packs[id]) throw new ContentStoreError(`${id} is not in the content manifest`, "manifest");
   }
-
   for (const id of ids) {
-    const current = progress.get(id);
-    if (current && (current.status === "queued" || current.status === "downloading" || current.status === "verifying")) continue;
     const entry = manifest.packs[id];
-    progress.set(id, { status: "queued", receivedBytes: 0, totalBytes: entry.gzBytes });
-
-    g.__structuraContentQueue = (g.__structuraContentQueue ?? Promise.resolve()).then(async () => {
-      const p = progress.get(id)!;
-      try {
-        await downloadPack(id, entry);
-        p.status = "done";
-      } catch (e) {
-        p.status = "error";
-        p.error = e instanceof Error ? e.message : String(e);
-        console.error(`[content] install ${id} failed:`, e);
+    enqueueInstall(id, entry, async () => {
+      const res = await fetch(entry.url, { redirect: "follow" });
+      if (!res.ok || !res.body) {
+        throw new ContentStoreError(`${id}: download failed (HTTP ${res.status})`, "download");
       }
+      return {
+        stream: Readable.fromWeb(res.body as import("stream/web").ReadableStream<Uint8Array>),
+        gzipped: new URL(entry.url).pathname.endsWith(".gz"),
+      };
     });
   }
 }
 
 /**
- * Install a pack from a local file (an extracted Structura-Content archive).
+ * Queue installs from local sources (an offline Structura-Content archive).
+ * `open` returns the pack's bytes, gzipped or not. Returns immediately.
+ */
+export function queueLocalInstall(
+  packs: Array<{ id: string; entry: ManifestPack; open: () => Promise<{ stream: Readable; gzipped: boolean }> }>,
+): void {
+  assertWritable();
+  packs.forEach((p) => requirePack(p.id));
+  for (const p of packs) enqueueInstall(p.id, p.entry, p.open);
+}
+
+/**
+ * Install a pack from a local file right away (not queued).
  * `.gz` files are gunzipped; anything else is taken as the raw .db.
  */
 export async function installFromFile(id: string, filePath: string, entry: ManifestPack): Promise<void> {
@@ -300,6 +331,8 @@ export async function installFromFile(id: string, filePath: string, entry: Manif
 export function removePacks(ids: string[]): void {
   assertWritable();
   ids.forEach(requirePack);
+  const busy = ids.filter(isBusy);
+  if (busy.length) throw new ContentStoreError(`Can't remove while installing: ${busy.join(", ")}`, "busy");
   const state = readStateFile();
   for (const id of ids) {
     const file = packPath(id);
@@ -316,31 +349,7 @@ export function removePacks(ids: string[]): void {
   writeStateFile(state);
 }
 
-// ── Manifest ──────────────────────────────────────────────────────────────────
-
-/**
- * Fetch the remote manifest, caching it in the content folder so the
- * Manage Content page still works offline (showing what was last known).
- */
-export async function fetchManifest(url: string): Promise<{ manifest: ContentManifest | null; offline: boolean }> {
-  try {
-    const res = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(10_000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const manifest = (await res.json()) as ContentManifest;
-    if (!manifest || typeof manifest.packs !== "object") throw new Error("malformed manifest");
-    try {
-      fs.mkdirSync(CONTENT_DIR, { recursive: true });
-      fs.writeFileSync(MANIFEST_CACHE_PATH, JSON.stringify(manifest));
-    } catch { /* read-only content dir (dev/bundled): caching is optional */ }
-    return { manifest, offline: false };
-  } catch {
-    try {
-      return { manifest: JSON.parse(fs.readFileSync(MANIFEST_CACHE_PATH, "utf8")) as ContentManifest, offline: true };
-    } catch {
-      return { manifest: null, offline: true };
-    }
-  }
-}
+// ── Updates ───────────────────────────────────────────────────────────────────
 
 /**
  * Packs with a newer manifest version than the one installed. Removed and
