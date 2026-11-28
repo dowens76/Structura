@@ -3,13 +3,14 @@ import { createWordTag, getWordRefsByLemmas, bulkInsertWordTagRefs } from "@/lib
 import { getActiveWorkspaceId } from "@/lib/workspace";
 import { canonicalPairBook } from "@/lib/utils/osis";
 import { filterRefsToView, type ViewLocus } from "@/lib/utils/viewLoci";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
 // POST /api/word-tags/cluster
 // Body: { name, color, book, lemmas, corpusBooks, textSource, corpusGroupingId? }
 // Creates a "cluster" tag and auto-tags all matching words in the corpus.
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
 
   let body: {
@@ -51,3 +52,5 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ tag, tagged: inserted, chapterRefs });
 }
+
+export const POST = withContentGuard(handlePOST);

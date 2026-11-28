@@ -3,6 +3,7 @@ import { eq, and, like, inArray, sql } from "drizzle-orm";
 import { getOshbDb, getSblgntDb, getLxxDb, oshbLookups, sblgntLookups, normalizeGreekLemma, getLexiconDbsForLanguage } from "@/lib/db";
 import { words } from "@/lib/db/source-schema";
 import { lexiconEntries } from "@/lib/db/lexica-schema";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -82,7 +83,7 @@ async function fetchGlosses(
   return glossMap;
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const q = sp.get("q")?.trim() ?? "";
   const limitParam = parseInt(sp.get("limit") ?? String(DEFAULT_LIMIT), 10);
@@ -265,3 +266,5 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({ suggestions: [] });
 }
+
+export const GET = withContentGuard(handleGET);

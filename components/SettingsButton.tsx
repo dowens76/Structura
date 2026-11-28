@@ -111,6 +111,9 @@ export default function SettingsButton() {
   const [greekLex, setGreekLex]       = useState<GreekLexicon>("AbbottSmith");
   const [hebrewLex, setHebrewLex]     = useState<HebrewLexicon>("BDB");
   const [hiddenSources, setHiddenSources] = useState<SourceId[]>([]);
+  // Installed content packs (null until loaded: show everything meanwhile).
+  const [installedPacks, setInstalledPacks] = useState<string[] | null>(null);
+  const isInstalledPack = (id: string) => installedPacks === null || installedPacks.includes(id);
   const [uiFontSize, setUiFontSize]   = useState<UiFontSizeKey>("md");
   const panelRef                      = useRef<HTMLDivElement>(null);
 
@@ -155,6 +158,10 @@ export default function SettingsButton() {
       translation:     saved.translation     ?? "",
       transliteration: saved.transliteration ?? "",
     });
+    fetch("/api/content/installed")
+      .then((r) => r.json())
+      .then((d: { installed?: string[] }) => { if (Array.isArray(d.installed)) setInstalledPacks(d.installed); })
+      .catch(() => {});
     fetch("/api/settings/hidden-sources")
       .then((r) => r.json())
       .then((d: { hidden?: string[] }) => {
@@ -410,7 +417,7 @@ export default function SettingsButton() {
                   ["Dodson",      t("settings.dodson")],
                   ["UBSGreek",    t("settings.ubsGreek")],
                 ] as [GreekLexicon, string][]
-              ).map(([value, label]) => (
+              ).filter(([value]) => isInstalledPack(value)).map(([value, label]) => (
                 <label key={value} className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="radio"
@@ -439,7 +446,7 @@ export default function SettingsButton() {
                   ["BDB",          t("settings.bdb")],
                   ["UBSHebrew",    t("settings.ubsHebrew")],
                 ] as [HebrewLexicon, string][]
-              ).map(([value, label]) => (
+              ).filter(([value]) => isInstalledPack(value)).map(([value, label]) => (
                 <label key={value} className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="radio"
@@ -751,7 +758,7 @@ export default function SettingsButton() {
                     ["SBLGNT", t("settings2.sblgnt")],
                     ["LXX",    t("settings2.lxx")],
                   ] as [SourceId, string][]
-                ).map(([src, label]) => (
+                ).filter(([src]) => isInstalledPack(src)).map(([src, label]) => (
                   <label key={src} className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"

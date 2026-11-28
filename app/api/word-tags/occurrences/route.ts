@@ -6,6 +6,7 @@ import { getActiveWorkspaceId } from "@/lib/workspace";
 import { getWorkspaceById } from "@/lib/db/queries";
 import { resolveWordTagOccurrences } from "@/lib/db/concept-occurrences";
 import { loadWordTagColumns } from "@/lib/db/word-tag-columns";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ interface ValueRow {
 // ── GET /api/word-tags/occurrences?tagName=X&translationId=Y ─────────────────
 // Returns every occurrence of a word/concept tag group (by name), with source
 // text, the chosen translation's text, and current custom-column cell values.
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
   const { searchParams } = new URL(request.url);
   const tagName = searchParams.get("tagName");
@@ -107,3 +108,5 @@ export async function GET(request: NextRequest) {
     occurrences: responseOccurrences,
   });
 }
+
+export const GET = withContentGuard(handleGET);

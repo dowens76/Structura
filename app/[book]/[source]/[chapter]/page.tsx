@@ -48,6 +48,8 @@ import {
   hasVersificationDifference,
 } from "@/lib/versification";
 import { getActiveWorkspaceId } from "@/lib/workspace";
+import ContentNotInstalled from "@/components/content/ContentNotInstalled";
+import { missingPackForSource } from "@/lib/content/availability";
 
 const LXX_SOURCE = "STEPBIBLE_LXX" as TextSource;
 
@@ -70,6 +72,9 @@ export default async function ChapterPage({ params, searchParams }: PageProps) {
 
   const osisBook = decodeURIComponent(book);
   const textSource = source as TextSource;
+  // The text may have been removed (Manage Content) or not downloaded yet.
+  const missingPack = missingPackForSource(textSource);
+  if (missingPack) return <ContentNotInstalled packId={missingPack} />;
 
   const workspaceId = await getActiveWorkspaceId();
   const workspace = await getWorkspaceById(workspaceId).catch(() => null);
@@ -78,8 +83,9 @@ export default async function ChapterPage({ params, searchParams }: PageProps) {
   // Parallel mode: show OSHB + LXX side by side.
   // Triggered by ?par=1 when viewing an OSHB book that has LXX data.
   const isLXX = textSource === LXX_SOURCE;
-  const canParallel = textSource === "OSHB" && OSHB_LXX_PARALLEL_BOOKS.has(osisBook);
-  const lxxHasOshb = isLXX && OSHB_LXX_PARALLEL_BOOKS.has(osisBook);
+  // Each side of the parallel view needs the other text installed.
+  const canParallel = textSource === "OSHB" && OSHB_LXX_PARALLEL_BOOKS.has(osisBook) && !missingPackForSource(LXX_SOURCE);
+  const lxxHasOshb = isLXX && OSHB_LXX_PARALLEL_BOOKS.has(osisBook) && !missingPackForSource("OSHB");
   const parallelMode = !!par && canParallel;
 
   // Versification: in parallel mode, redirect non-canonical MT chapters to their

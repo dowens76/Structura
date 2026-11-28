@@ -4,6 +4,7 @@ import type { Testament } from "@/lib/morphology/types";
 import { LXX_BOOK_DISPLAY_ORDER } from "@/lib/utils/osis";
 import { getActiveWorkspaceId } from "@/lib/workspace";
 import HomeContent from "@/components/home/HomeContent";
+import { isPackAvailable } from "@/lib/content/availability";
 
 export default async function Home() {
   let otBooks: Book[] = [];
@@ -18,10 +19,11 @@ export default async function Home() {
     const workspace = await getWorkspaceById(workspaceId);
     translationOnly = workspace?.translationOnly ?? false;
 
+    // Only list a text's books when its pack is installed (Manage Content).
     [otBooks, ntBooks, lxxBooks] = await Promise.all([
-      getBooks("OT" as Testament),
-      getBooks("NT" as Testament),
-      getBooksWithWords("STEPBIBLE_LXX"),
+      isPackAvailable("OSHB")   ? getBooks("OT" as Testament) : [],
+      isPackAvailable("SBLGNT") ? getBooks("NT" as Testament) : [],
+      isPackAvailable("LXX")    ? getBooksWithWords("STEPBIBLE_LXX") : [],
     ]);
     const lxxOrder = new Map(LXX_BOOK_DISPLAY_ORDER.map((c, i) => [c, i]));
     lxxBooks.sort((a, b) => {

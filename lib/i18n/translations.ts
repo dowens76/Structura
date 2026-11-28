@@ -1615,6 +1615,13 @@ const en = {
     includeHeader: "Include in PDF header",
     content: "Content",
   },
+  content: {
+    notInstalledTitle: "{name} isn't installed",
+    notInstalledBody: "This text was removed from this computer, or hasn't been downloaded yet. Your annotations on it are kept and will reappear once it's installed again.",
+    install: "Install",
+    manage: "Manage Content",
+    goBack: "Go back",
+  },
   synoptic: {
     saveFailed: "Failed to save — please try again.",
     editSet: "Edit Synoptic Set",
@@ -3540,6 +3547,13 @@ const vi: Translations = {
     contentTitle: "Chọn các mục tiêu đề xuất hiện trong PDF",
     includeHeader: "Đưa vào tiêu đề PDF",
     content: "Nội dung",
+  },
+  content: {
+    notInstalledTitle: "{name} chưa được cài đặt",
+    notInstalledBody: "Văn bản này đã bị gỡ khỏi máy tính này hoặc chưa được tải về. Các chú thích của bạn trên văn bản này vẫn được giữ lại và sẽ hiện lại khi văn bản được cài đặt lại.",
+    install: "Cài đặt",
+    manage: "Quản lý nội dung",
+    goBack: "Quay lại",
   },
   synoptic: {
     saveFailed: "Lưu thất bại — vui lòng thử lại.",

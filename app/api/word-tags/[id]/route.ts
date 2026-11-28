@@ -2,11 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { updateWordTag, deleteWordTag, deleteWordTagRefsForWords, getWordRefsByLemmas, bulkInsertWordTagRefs } from "@/lib/db/queries";
 import { getActiveWorkspaceId } from "@/lib/workspace";
 import { filterRefsToView, type ViewLocus } from "@/lib/utils/viewLoci";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
 // PATCH /api/word-tags/:id  body: { name, color, corpusGroupingId?, lemmas?, corpusBooks?, textSource?, currentChapter?, book? }
-export async function PATCH(
+async function handlePATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -65,7 +66,7 @@ export async function PATCH(
 }
 
 // DELETE /api/word-tags/:id
-export async function DELETE(
+async function handleDELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -75,3 +76,6 @@ export async function DELETE(
   await deleteWordTag(numId);
   return NextResponse.json({ ok: true });
 }
+
+export const PATCH = withContentGuard(handlePATCH);
+export const DELETE = withContentGuard(handleDELETE);

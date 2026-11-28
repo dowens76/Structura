@@ -11,6 +11,7 @@ import type { SpeechSection } from "@/lib/db/schema";
 import type { TextSource } from "@/lib/morphology/types";
 import { getActiveWorkspaceId } from "@/lib/workspace";
 import { getActiveVersionId } from "@/lib/versions/activeVersion";
+import { contentErrorResponse, withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -19,13 +20,15 @@ export const dynamic = "force-dynamic";
  *  JSON 500 response instead of letting Next.js's default bare-500 handler
  *  swallow the detail. */
 function failedWrite(action: string, e: unknown) {
+  const missing = contentErrorResponse(e);
+  if (missing) return missing;
   console.error(`[speech-sections] ${action} failed:`, e);
   const message = e instanceof Error ? e.message : String(e);
   return NextResponse.json({ error: message }, { status: 500 });
 }
 
 // GET /api/speech-sections?book=Gen&chapter=1&source=OSHB
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
   const { searchParams } = new URL(request.url);
   const book = searchParams.get("book");
@@ -44,7 +47,7 @@ export async function GET(request: NextRequest) {
 // POST /api/speech-sections
 // Body: { characterId, startWordId, endWordId, book, chapter, source }
 // Returns updated full section list for the chapter
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
   let body: {
     characterId?: number;
@@ -79,7 +82,7 @@ export async function POST(request: NextRequest) {
 
 // PUT /api/speech-sections — replace the full section list for a chapter (used by undo)
 // Body: { book, chapter, source, sections }
-export async function PUT(request: NextRequest) {
+async function handlePUT(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
   let body: {
     book?: string;
@@ -111,7 +114,7 @@ export async function PUT(request: NextRequest) {
 // PATCH /api/speech-sections
 // Body: { sectionId, characterId, book, chapter, source }
 // Reassigns an existing speech section to a different character.
-export async function PATCH(request: NextRequest) {
+async function handlePATCH(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
   let body: { sectionId?: number; characterId?: number; book?: string; chapter?: number; source?: string };
   try {
@@ -137,7 +140,7 @@ export async function PATCH(request: NextRequest) {
 // DELETE /api/speech-sections
 // Body: { wordId, book, chapter, source }
 // Returns updated full section list for the chapter
-export async function DELETE(request: NextRequest) {
+async function handleDELETE(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
   let body: {
     wordId?: string;
@@ -165,3 +168,9 @@ export async function DELETE(request: NextRequest) {
     return failedWrite("delete", e);
   }
 }
+
+export const GET = withContentGuard(handleGET);
+export const POST = withContentGuard(handlePOST);
+export const PUT = withContentGuard(handlePUT);
+export const PATCH = withContentGuard(handlePATCH);
+export const DELETE = withContentGuard(handleDELETE);

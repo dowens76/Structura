@@ -4,6 +4,7 @@ import { translationVerses } from "@/lib/db/schema";
 import { getBook } from "@/lib/db/queries";
 import { eq } from "drizzle-orm";
 import { getActiveWorkspaceId } from "@/lib/workspace";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
 // not the one now editing it), so filtering on it made the UPDATE match
 // zero rows whenever those differed — it silently no-op'd while still
 // returning { ok: true }, so edits appeared to save but never persisted.
-export async function PATCH(request: NextRequest) {
+async function handlePATCH(request: NextRequest) {
   let body: { id?: number; text?: string };
   try {
     body = await request.json();
@@ -44,7 +45,7 @@ export async function PATCH(request: NextRequest) {
 // POST /api/translation-verses
 // Body: { translationId, book, chapter, verse, text }
 // Creates a new translation verse record and returns its id.
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
   let body: { translationId?: number; book?: string; chapter?: number; verse?: number; text?: string };
   try {
@@ -81,3 +82,6 @@ export async function POST(request: NextRequest) {
   // save overwrote the real text.
   return NextResponse.json({ id: result[0].id, bookId: bookRecord.id });
 }
+
+export const PATCH = withContentGuard(handlePATCH);
+export const POST = withContentGuard(handlePOST);

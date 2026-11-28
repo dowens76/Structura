@@ -49,6 +49,8 @@ import ImportButton from "@/components/navigation/ImportButton";
 import HistoryNav from "@/components/navigation/HistoryNav";
 import BookmarkButton from "@/components/navigation/BookmarkButton";
 import { T, BookName, LocalizedRef } from "@/components/ui/Localized";
+import ContentNotInstalled from "@/components/content/ContentNotInstalled";
+import { missingPackForSource } from "@/lib/content/availability";
 
 interface PageProps {
   params: Promise<{ book: string; source: string; id: string }>;
@@ -66,6 +68,9 @@ export default async function PassagePage({ params, searchParams }: PageProps) {
 
   const osisBook    = decodeURIComponent(bookParam);
   const textSource  = source as TextSource;
+  // The text may have been removed (Manage Content) or not downloaded yet.
+  const missingPack = missingPackForSource(textSource);
+  if (missingPack) return <ContentNotInstalled packId={missingPack} />;
   const workspaceId = await getActiveWorkspaceId();
   const workspace = await getWorkspaceById(workspaceId).catch(() => null);
   const translationOnly = workspace?.translationOnly ?? false;

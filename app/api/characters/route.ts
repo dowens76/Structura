@@ -3,11 +3,12 @@ import { getCharacters, createCharacter, getWordRefsByLemmas, bulkInsertCharacte
 import { getActiveWorkspaceId } from "@/lib/workspace";
 import { canonicalPairBook } from "@/lib/utils/osis";
 import { filterRefsToView, type ViewLocus } from "@/lib/utils/viewLoci";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/characters?book=Gen
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
   const { searchParams } = new URL(request.url);
   const book = searchParams.get("book");
@@ -19,7 +20,7 @@ export async function GET(request: NextRequest) {
 }
 
 // POST /api/characters  body: { name, color, book, lemmas?, corpusType?, corpusGroupingId?, corpusChapter?, corpusPassageId?, corpusBooks?, textSource?, currentChapter? }
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
   let body: {
     name?: string; color?: string; book?: string;
@@ -54,3 +55,6 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ character, chapterRefs });
 }
+
+export const GET = withContentGuard(handleGET);
+export const POST = withContentGuard(handlePOST);

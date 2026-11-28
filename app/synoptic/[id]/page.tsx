@@ -32,6 +32,8 @@ import type { Passage } from "@/lib/db/schema";
 import type { TextSource } from "@/lib/morphology/types";
 import SynopticView, { type SynopticColumn } from "@/components/synoptic/SynopticView";
 import SynopticDetailNav from "./SynopticDetailNav";
+import ContentNotInstalled from "@/components/content/ContentNotInstalled";
+import { missingPackForSource } from "@/lib/content/availability";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -171,6 +173,9 @@ export default async function SynopticDetailPage({ params }: PageProps) {
 
   const set = await getSynopticSet(id, workspaceId);
   if (!set || set.columns.length === 0) notFound();
+  // The text may have been removed (Manage Content) or not downloaded yet.
+  const missingPack = missingPackForSource(set.columns.map((c) => c.textSource).find((s) => missingPackForSource(s)) ?? "");
+  if (missingPack) return <ContentNotInstalled packId={missingPack} />;
 
   const loaded = await Promise.all(set.columns.map((col) => loadColumnData(col, workspaceId)));
   const columns: SynopticColumn[] = loaded

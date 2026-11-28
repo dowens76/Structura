@@ -7,6 +7,7 @@ import {
   paragraphBreaks, lineIndents, sceneBreaks,
 } from "@/lib/db/schema";
 import { and, eq, like } from "drizzle-orm";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
  *
  * Re-imports a single chapter's USFM, replacing existing data for that chapter.
  */
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const { translationId, book, chapter, usfm } = await req.json() as {
     translationId: number;
     book: string;
@@ -160,3 +161,5 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({ success: true, verseCount: verseRows.length });
 }
+
+export const POST = withContentGuard(handlePOST);

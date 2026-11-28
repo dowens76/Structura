@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMaxChapterForSource, getBookChapterMaxVerses } from "@/lib/db/queries";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +9,7 @@ export const dynamic = "force-dynamic";
  * Returns the effective chapter count and per-chapter max-verse map for the
  * given book + source combination.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const book   = searchParams.get("book");
   const source = searchParams.get("source");
@@ -30,3 +31,5 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({ chapterCount, chapterMaxVerses });
 }
+
+export const GET = withContentGuard(handleGET);

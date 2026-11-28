@@ -26,6 +26,7 @@ import type {
   WordTag, WordTagRef, WordArrow, Translation,
 } from "@/lib/db/schema";
 import type { TextSource } from "@/lib/morphology/types";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -827,7 +828,7 @@ async function buildTranslationMap(
 
 // ── GET handler ───────────────────────────────────────────────────────────────
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const passageIdStr = searchParams.get("passageId");
 
@@ -1034,3 +1035,5 @@ export async function GET(req: NextRequest) {
     },
   });
 }
+
+export const GET = withContentGuard(handleGET);

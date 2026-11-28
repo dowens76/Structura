@@ -40,6 +40,8 @@ import { getActiveVersionId } from "@/lib/versions/activeVersion";
 import { tiptapToHtml } from "@/lib/utils/tiptap-text";
 import { parseExportViewParams, getInterlinearExportData } from "@/lib/export/interlinearExportData";
 import { T, LocalizedRef } from "@/components/ui/Localized";
+import ContentNotInstalled from "@/components/content/ContentNotInstalled";
+import { missingPackForSource } from "@/lib/content/availability";
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -60,6 +62,9 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
 
   const osisBook   = passage.book;
   const textSource = passage.textSource as TextSource;
+  // The text may have been removed (Manage Content) or not downloaded yet.
+  const missingPack = missingPackForSource(textSource);
+  if (missingPack) return <ContentNotInstalled packId={missingPack} />;
 
   const [bookRecord, words] = await Promise.all([
     getBook(osisBook),

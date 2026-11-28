@@ -3,6 +3,7 @@ import { resolveVocabularyList, type VocabScopeParams, type VocabWord } from "@/
 import { csvField } from "@/lib/utils/csv";
 import { generateApkg } from "@/lib/anki/generateApkg";
 import { POS_LABELS } from "@/lib/morphology/types";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,7 @@ function buildAnkiNotes(words: VocabWord[], isHebrew: boolean): { front: string;
 }
 
 // POST body: VocabScopeParams & { format: "csv" | "apkg" }
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   let body: Partial<VocabScopeParams> & { format?: string };
   try {
     body = await request.json();
@@ -100,3 +101,5 @@ export async function POST(request: NextRequest) {
     },
   });
 }
+
+export const POST = withContentGuard(handlePOST);

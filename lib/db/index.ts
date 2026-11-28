@@ -339,11 +339,16 @@ export function getDbAndLookups(textSource: string): { db: ReturnType<typeof dri
   return { db: getOshbDb(), lookups: oshbLookups };
 }
 
-/** @deprecated Use getOshbDb() or getDbAndLookups(textSource) instead. */
+/**
+ * The book catalog (`books` table). Every bible pack (oshb.db, sblgnt.db,
+ * lxx.db) carries an identical copy, so this opens whichever is installed,
+ * which keeps the book list working when OSHB has been removed. Use it only
+ * for `books`: for words use getOshbDb() / getDbAndLookups(textSource).
+ * Throws ContentNotInstalledError("OSHB") when no bible pack is installed.
+ */
 export function getSourceDb() {
   if (!dbCache.sourceDb) {
-    // Prefer the split oshb.db; fall back to the legacy combined source.db.
-    const dbPath = resolveBiblePath(OSHB_DB_PATH);
+    const dbPath = [OSHB_DB_PATH, SBLGNT_DB_PATH, LXX_DB_PATH, SOURCE_DB_PATH].find((p) => fs.existsSync(p));
     if (!dbPath) throw new ContentNotInstalledError("OSHB");
     const sqlite = openDbWithRetry(dbPath, { readonly: true });
     sqlite.pragma("foreign_keys = ON");
@@ -1341,9 +1346,9 @@ export function getVcbSqlite(): Database.Database | null {
   return dbCache.vcbSqlite;
 }
 
-// Opened lazily on first use rather than at import: oshb.db may not be
-// installed, and every route imports this module. Using it without OSHB
-// installed throws ContentNotInstalledError at the call site.
+// The book catalog, opened lazily on first use rather than at import: no
+// bible pack may be installed, and every route imports this module. Using it
+// with none installed throws ContentNotInstalledError at the call site.
 export const sourceDb = new Proxy({} as ReturnType<typeof getSourceDb>, {
   get(_target, prop) {
     const db = getSourceDb();
@@ -1385,6 +1390,12 @@ function closeQuietly(sqlite: Database.Database | null | undefined): void {
   try { sqlite?.close(); } catch { /* already closed */ }
 }
 
+/** The book catalog may be open on any bible pack; reopen it on next use. */
+function closeBookCatalog(): void {
+  closeQuietly(dbCache.sourceSqlite);
+  dbCache.sourceDb = dbCache.sourceSqlite = undefined;
+}
+
 /**
  * Close and forget every cached connection to a content pack's file. Needed
  * before replacing or deleting it (Windows locks open files) and so the next
@@ -1394,17 +1405,18 @@ export function closeContentDb(packId: string): void {
   switch (packId) {
     case "OSHB":
       closeQuietly(dbCache.oshbSqlite);
-      closeQuietly(dbCache.sourceSqlite);
       dbCache.oshbDb = dbCache.oshbSqlite = undefined;
-      dbCache.sourceDb = dbCache.sourceSqlite = undefined;
+      closeBookCatalog();
       break;
     case "SBLGNT":
       closeQuietly(dbCache.sblgntSqlite);
       dbCache.sblgntDb = dbCache.sblgntSqlite = undefined;
+      closeBookCatalog();
       break;
     case "LXX":
       closeQuietly(dbCache.lxxSqlite);
       dbCache.lxxDb = dbCache.lxxSqlite = undefined;
+      closeBookCatalog();
       break;
     case "ULT":
       closeQuietly(dbCache.ultSqlite);
