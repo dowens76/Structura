@@ -11,6 +11,7 @@ export default function PrivacyPolicyPage() {
     ["privacyPolicy.overviewHeading", "privacyPolicy.overviewBody"],
     ["privacyPolicy.personalInfoHeading", "privacyPolicy.personalInfoBody"],
     ["privacyPolicy.noTransmissionHeading", "privacyPolicy.noTransmissionBody"],
+    ["privacyPolicy.internetHeading", "privacyPolicy.internetBody"],
     ["privacyPolicy.noTrackingHeading", "privacyPolicy.noTrackingBody"],
     ["privacyPolicy.contactHeading", "privacyPolicy.contactBody"],
   ];

@@ -109,9 +109,11 @@ interface HomeContentProps {
   translationOnly?: boolean;
   ultBooks?: string[];
   vcbBooks?: string[];
+  /** Texts are downloadable content packs (packaged app), not dev imports. */
+  canInstallTexts?: boolean;
 }
 
-export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnly = false, ultBooks = [], vcbBooks = [] }: HomeContentProps) {
+export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnly = false, ultBooks = [], vcbBooks = [], canInstallTexts = false }: HomeContentProps) {
   const { t, bookName, locale } = useTranslation();
   const hasData = otBooks.length + ntBooks.length + lxxBooks.length > 0;
   const [hiddenSources, setHiddenSources] = useState<string[]>([]);
@@ -288,10 +290,25 @@ export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnl
           <div className="text-center py-20" style={{ color: "var(--text-muted)" }}>
             <div className="text-6xl mb-4">📖</div>
             <h2 className="text-xl font-semibold mb-2">{t("home.noTexts")}</h2>
-            <p className="text-sm mb-6">{t("home.runImport")}</p>
-            <pre className="inline-block text-left text-xs px-4 py-3 rounded-lg" style={{ backgroundColor: "var(--surface-muted)" }}>
-              npm run import:oshb{"\n"}npm run import:morphgnt{"\n"}npm run import:lxx
-            </pre>
+            {canInstallTexts ? (
+              <>
+                <p className="text-sm mb-6">{t("home.installTexts")}</p>
+                <Link
+                  href="/content"
+                  className="inline-block text-sm px-4 py-2 rounded-lg font-medium"
+                  style={{ backgroundColor: "var(--accent)", color: "white" }}
+                >
+                  {t("content.title")}
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="text-sm mb-6">{t("home.runImport")}</p>
+                <pre className="inline-block text-left text-xs px-4 py-3 rounded-lg" style={{ backgroundColor: "var(--surface-muted)" }}>
+                  npm run import:oshb{"\n"}npm run import:morphgnt{"\n"}npm run import:lxx
+                </pre>
+              </>
+            )}
           </div>
         )}
 

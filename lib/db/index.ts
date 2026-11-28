@@ -146,6 +146,8 @@ const LXX_DB_PATH     = path.join(CONTENT_DIR, "lxx.db");
 const ULT_DB_PATH     = path.join(CONTENT_DIR, "ult.db");
 const VCB_DB_PATH     = path.join(CONTENT_DIR, "vcb.db");
 const USER_DB_PATH    = path.join(USER_DATA_DIR,  "user.db");
+// Books-only catalog bundled with the app: last fallback for getSourceDb().
+const BOOKS_CATALOG_PATH = path.join(SEED_DIR, "books.db");
 
 // Per-lexicon DB paths (one file per lexicon source).
 const LEXICON_DB_PATHS: Record<string, string> = {
@@ -341,13 +343,15 @@ export function getDbAndLookups(textSource: string): { db: ReturnType<typeof dri
 /**
  * The book catalog (`books` table). Every bible pack (oshb.db, sblgnt.db,
  * lxx.db) carries an identical copy, so this opens whichever is installed,
- * which keeps the book list working when OSHB has been removed. Use it only
- * for `books`: for words use getOshbDb() / getDbAndLookups(textSource).
- * Throws ContentNotInstalledError("OSHB") when no bible pack is installed.
+ * which keeps the book list working when OSHB has been removed. With no
+ * bible pack at all it falls back to the books-only seed/books.db shipped
+ * with the app (scripts/build-books-catalog.ts). Use it only for `books`:
+ * for words use getOshbDb() / getDbAndLookups(textSource).
  */
 export function getSourceDb() {
   if (!dbCache.sourceDb) {
-    const dbPath = [OSHB_DB_PATH, SBLGNT_DB_PATH, LXX_DB_PATH, SOURCE_DB_PATH].find((p) => fs.existsSync(p));
+    const dbPath = [OSHB_DB_PATH, SBLGNT_DB_PATH, LXX_DB_PATH, SOURCE_DB_PATH, BOOKS_CATALOG_PATH]
+      .find((p) => fs.existsSync(p));
     if (!dbPath) throw new ContentNotInstalledError("OSHB");
     const sqlite = openDbWithRetry(dbPath, { readonly: true });
     sqlite.pragma("foreign_keys = ON");

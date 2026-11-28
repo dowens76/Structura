@@ -6,6 +6,7 @@ import { getActiveWorkspaceId } from "@/lib/workspace";
 import HomeContent from "@/components/home/HomeContent";
 import { isPackAvailable } from "@/lib/content/availability";
 import { listState } from "@/lib/content/store";
+import { HAS_DEDICATED_CONTENT_DIR } from "@/lib/content/paths";
 import { redirect } from "next/navigation";
 
 // Must run per request: the setup redirect depends on this machine's content
@@ -57,6 +58,7 @@ export default async function Home() {
       translationOnly={translationOnly}
       ultBooks={ultBooks}
       vcbBooks={vcbBooks}
+      canInstallTexts={HAS_DEDICATED_CONTENT_DIR}
     />
   );
 }

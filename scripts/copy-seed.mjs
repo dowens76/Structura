@@ -1,10 +1,12 @@
 /**
  * copy-seed.mjs
  *
- * Copies the built-in Synoptic View seed data (Gospel harmony,
- * Kings/Chronicles, Psalm 18 / 2 Sam 22) into src-tauri/resources/seed/ so
- * the packaged app can self-seed it on first launch (see the SEED_DIR read in
- * lib/db/index.ts's _migrateUserDbInner).
+ * Copies the seed data into src-tauri/resources/seed/:
+ * - the built-in Synoptic View sets (Gospel harmony, Kings/Chronicles,
+ *   Psalm 18 / 2 Sam 22), self-seeded on first launch (see the SEED_DIR read
+ *   in lib/db/index.ts's _migrateUserDbInner);
+ * - books.db, the books-only catalog that keeps the book list working when no
+ *   Bible text is installed (scripts/build-books-catalog.ts).
  *
  * The source databases are no longer bundled: they're content packs,
  * published to a content-vN release by scripts/build-content-packs.ts and
@@ -28,6 +30,7 @@ const SEED_FILES = [
   "synoptic-gospels.json",
   "synoptic-kings-chronicles.json",
   "synoptic-psalms.json",
+  "books.db",
 ];
 
 if (!existsSync(SEED_SRC_DIR)) {
