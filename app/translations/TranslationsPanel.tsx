@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import PageShell from "@/components/ui/PageShell";
 import SectionHeading from "@/components/ui/SectionHeading";
 import Button from "@/components/ui/Button";
@@ -97,7 +97,17 @@ const LANGUAGES: { code: string; label: string }[] = [
   { code: "zu", label: "Zulu" },
 ];
 
-export default function TranslationsPanel() {
+/** Frame-less stand-in for PageShell when the panel is embedded in another page. */
+function Bare({ children }: { title: ReactNode; children: ReactNode }) {
+  return <>{children}</>;
+}
+
+/**
+ * The translations list and editor. Rendered inside Manage Content
+ * (`embedded`), and standalone with its own PageShell otherwise.
+ */
+export default function TranslationsPanel({ embedded = false }: { embedded?: boolean } = {}) {
+  const Shell = embedded ? Bare : PageShell;
   const { t } = useTranslation();
   const [rows, setRows] = useState<TranslationRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -210,7 +220,7 @@ export default function TranslationsPanel() {
   const labelCls = "text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500 mb-0.5 block";
 
   return (
-    <PageShell title={t("translationsPage.title")}>
+    <Shell title={t("translationsPage.title")}>
       <div className="space-y-6">
         <div className="space-y-4">
           {loading && <p className="text-sm text-stone-400">{t("translationsPage.loading")}</p>}
@@ -315,7 +325,7 @@ export default function TranslationsPanel() {
           </Button>
         </div>
       </div>
-    </PageShell>
+    </Shell>
   );
 }
 

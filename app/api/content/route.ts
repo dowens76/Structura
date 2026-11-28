@@ -5,10 +5,9 @@ import { availableUpdates, diskUsage, getProgress, listState, removePacks } from
 import { getRemoteManifest } from "@/lib/content/remote";
 import { annotationCountsByPack, translationOnlyWorkspaces, TRANSLATION_ONLY_REQUIRED_PACKS } from "@/lib/content/usage";
 import { contentStoreErrorResponse, rejectCrossSite } from "@/lib/content/guard";
+import type { ContentOverview, PackStatus } from "@/lib/content/api-types";
 
 export const dynamic = "force-dynamic";
-
-export type PackStatus = "installed" | "update_available" | "removed" | "not_installed";
 
 /**
  * GET /api/content — everything Manage Content and the setup screen need:
@@ -45,7 +44,7 @@ export async function GET() {
     };
   });
 
-  return NextResponse.json({
+  const body: ContentOverview = {
     writable: HAS_DEDICATED_CONTENT_DIR,
     setupDone: state.setupDone,
     offline,
@@ -53,7 +52,8 @@ export async function GET() {
     diskBytes: diskUsage().total,
     packs,
     progress: getProgress(),
-  });
+  };
+  return NextResponse.json(body);
 }
 
 /** DELETE /api/content  { ids: string[] } — remove packs from this computer. */

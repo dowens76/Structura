@@ -5,8 +5,14 @@ import { LXX_BOOK_DISPLAY_ORDER } from "@/lib/utils/osis";
 import { getActiveWorkspaceId } from "@/lib/workspace";
 import HomeContent from "@/components/home/HomeContent";
 import { isPackAvailable } from "@/lib/content/availability";
+import { listState } from "@/lib/content/store";
+import { redirect } from "next/navigation";
 
 export default async function Home() {
+  // First launch without bundled texts (or the first after upgrading from a
+  // build that bundled them): let the user choose what to download.
+  if (!listState().setupDone) redirect("/content/setup");
+
   let otBooks: Book[] = [];
   let ntBooks: Book[] = [];
   let lxxBooks: Book[] = [];

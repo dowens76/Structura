@@ -204,7 +204,7 @@ export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnl
               {t("home.bookGroupings")}
             </Link>
             <Link
-              href="/translations"
+              href="/content"
               className="text-xs px-3 py-1.5 rounded border font-medium transition-colors"
               style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--foreground)" }}
             >
