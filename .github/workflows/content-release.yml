@@ -1,0 +1,120 @@
+name: Content release
+
+# Builds the downloadable texts and lexica ("content packs") and publishes
+# them to a content-vN GitHub release. The app reads the newest content-vN
+# release's content-manifest.json (lib/content/remote.ts), so run this only
+# when a text changes; app releases (build.yml) don't need it.
+#
+# Packs whose bytes didn't change keep the same version (the first 12 hex
+# digits of their sha256), so users are only offered real updates.
+
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: "Content release number N (publishes tag content-vN)"
+        required: true
+        type: string
+      notes:
+        description: "Release notes (optional)"
+        required: false
+        type: string
+
+jobs:
+  content:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+      RELEASE: content-v${{ inputs.number }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check release number
+        run: |
+          if ! [[ "${{ inputs.number }}" =~ ^[0-9]+$ ]]; then
+            echo "::error::number must be a whole number, e.g. 1"; exit 1
+          fi
+          # Published packs must never change under a tag that apps may be
+          # downloading from; publish a new number instead.
+          if gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::$RELEASE already exists. Use a higher number."; exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          lfs: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      # ── Source databases ──────────────────────────────────────────────────────
+      # (Moved here from build.yml: the app build no longer bundles them.)
+      - name: Cache source databases
+        id: cache-dbs
+        uses: actions/cache@v5
+        with:
+          path: |
+            data/oshb.db
+            data/sblgnt.db
+            data/lxx.db
+            data/ult.db
+            data/vcb.db
+            data/ubs-hebrew.db
+            data/ubs-greek.db
+          key: source-dbs-${{ hashFiles('scripts/import-oshb.ts', 'scripts/import-oshb-qere.ts', 'scripts/import-morphgnt.ts', 'scripts/generate-transliterations.ts', 'scripts/split-source-db.ts', 'scripts/import-lxx.ts', 'scripts/add-lxx-punctuation.ts', 'scripts/import-ult.ts', 'scripts/import-vcb.ts', 'scripts/import-ubs-hebrew.ts', 'scripts/import-ubs-greek.ts', 'scripts/_import-ubs-common.ts') }}
+          # Note: bdb.db, dodson.db, abbott-smith.db, lsj.db are committed to
+          # git / LFS and do not need to be cached or generated in CI. The UBS
+          # dictionaries below are fetched from BibleAquifer's public GitHub
+          # repo at build time instead, since they weren't committed.
+
+      - name: Generate OSHB + SBLGNT databases
+        if: steps.cache-dbs.outputs.cache-hit != 'true'
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: npm run db:push:source && npm run import:oshb && npm run import:morphgnt && npm run generate:transliterations && npm run db:split-source && npm run import:oshb-qere
+
+      - name: Generate LXX database
+        if: steps.cache-dbs.outputs.cache-hit != 'true'
+        run: npm run import:lxx && npm run import:lxx:punct
+
+      - name: Generate ULT database
+        if: steps.cache-dbs.outputs.cache-hit != 'true'
+        run: npm run import:ult
+
+      - name: Generate VCB database
+        if: steps.cache-dbs.outputs.cache-hit != 'true'
+        run: npm run import:vcb
+
+      - name: Generate UBS dictionaries
+        if: steps.cache-dbs.outputs.cache-hit != 'true'
+        run: npm run import:ubs-hebrew && npm run import:ubs-greek
+
+
+      # Lexica committed to git / LFS (bdb, dodson, abbott-smith, lsj) need no
+      # generation step.
+      - name: Build content packs
+        run: npm run build:content -- --release "$RELEASE"
+
+      - name: Publish ${{ env.RELEASE }}
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.RELEASE }}
+          name: Structura texts (${{ env.RELEASE }})
+          body: ${{ inputs.notes || 'Bible texts and lexica for Structura, downloaded from within the app (Manage Content). Structura-Content-*.zip is the same set for offline install ("Install from file…").' }}
+          # Never mark a content release as "latest": the app's update check
+          # (app/api/version-check) reads releases/latest for the app version.
+          make_latest: false
+          files: |
+            dist/content/content-manifest.json
+            dist/content/*.db.gz
+            dist/content/Structura-Content-v*.zip
+          fail_on_unmatched_files: true
