@@ -3,12 +3,11 @@ import { getPack } from "./catalog";
 
 // Where content packs live.
 //
-// - Packaged app (once packaging is switched over): STRUCTURA_CONTENT_DIR,
-//   set by src-tauri to <app_local_data_dir>/content.
-// - Until then, the packaged app still sets only STRUCTURA_RESOURCES_DIR
-//   (the bundled databases folder), so fall back to that and behaviour is
-//   unchanged.
-// - Dev: data/, as before.
+// - Packaged app: STRUCTURA_CONTENT_DIR, set by src-tauri to
+//   <app_local_data_dir>/content.
+// - `tauri dev` / older builds: STRUCTURA_RESOURCES_DIR (the project's data/,
+//   or the bundled databases folder of a build from before content packs).
+// - `npm run dev`: data/.
 export const CONTENT_DIR =
   process.env.STRUCTURA_CONTENT_DIR
   ?? process.env.STRUCTURA_RESOURCES_DIR

@@ -67,3 +67,6 @@ next-env.d.ts
 .tauri-build-override.json
 data/*.db
 data/*.db
+
+# Content packs built by scripts/build-content-packs.ts
+/dist/

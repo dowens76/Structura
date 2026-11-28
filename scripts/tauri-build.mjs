@@ -7,8 +7,9 @@
  * Steps:
  *   1. Download the sidecar Node.js binary for the current target triple
  *   2. Create the user.db template
- *   3. Build Next.js + run `tauri build` with platform-appropriate bundles
- *   4. macOS only: fix the flattened server/ directory in the .app bundle
+ *   3. Copy the Synoptic seed data (texts are content packs, not bundled)
+ *   4. Build Next.js + run `tauri build` with platform-appropriate bundles
+ *   5. macOS only: fix the flattened server/ directory in the .app bundle
  *
  * Run: npm run tauri:build
  */
@@ -37,21 +38,11 @@ run("node scripts/download-node-binary.mjs", "Downloading sidecar Node binary");
 // 3. Build user.db template
 run("npx tsx scripts/create-user-db-template.ts", "Building user.db template");
 
-// 4a. Generate any source databases that haven't been imported yet.
-//     On a fresh CI runner these won't exist; locally they're usually cached.
-//     lxx.db is required by copy-databases.mjs; generate it here if absent.
-const sourceDbs = [
-  { db: "lxx.db",  cmd: "npm run import:lxx && npm run import:lxx:punct" },
-  { db: "vcb.db",  cmd: "npm run import:vcb" },
-];
-for (const { db, cmd } of sourceDbs) {
-  if (!existsSync(path.join(ROOT, "data", db))) {
-    run(cmd, `Importing ${db} (not found in data/)`);
-  }
-}
-
-// 4b. Copy source databases into the Tauri resource bundle
-run("node scripts/copy-databases.mjs", "Copying source databases to Tauri resources");
+// 4. Copy the Synoptic View seed data into the Tauri resources. The source
+//    databases are not bundled: they're content packs, published separately
+//    to a content-vN release (scripts/build-content-packs.ts, content-release
+//    workflow) and downloaded by the app on demand.
+run("node scripts/copy-seed.mjs", "Copying seed data to Tauri resources");
 
 // 5. Build Next.js (beforeBuildCommand).
 run("npm run build:next", "Building Next.js");

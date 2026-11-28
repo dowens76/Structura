@@ -130,15 +130,14 @@ const RESOURCES_DIR = process.env.STRUCTURA_RESOURCES_DIR
   ?? path.join(process.cwd(), "data");
 const USER_DATA_DIR = process.env.STRUCTURA_USER_DATA_DIR
   ?? path.join(process.cwd(), "data");
-// Bundled as a sibling of RESOURCES_DIR in the packaged app (resources/seed
-// vs. resources/databases — see tauri.conf.json + src-tauri/src/lib.rs's
-// spawn_server), so it can't be derived from RESOURCES_DIR itself.
+// Bundled at resources/seed in the packaged app, which sets it explicitly
+// (see tauri.conf.json + src-tauri/src/lib.rs's spawn_server).
 const SEED_DIR = process.env.STRUCTURA_SEED_DIR
   ?? path.join(RESOURCES_DIR, "seed");
 
-// Texts and lexica are content packs (lib/content/): they live in CONTENT_DIR,
-// which falls back to RESOURCES_DIR until packaging moves them out of the
-// app bundle, and to data/ in dev. Any of them may be absent.
+// Texts and lexica are content packs (lib/content/): they live in CONTENT_DIR
+// (the app's local data folder in the packaged app, data/ in dev). Any of
+// them may be absent.
 const SOURCE_DB_PATH  = path.join(CONTENT_DIR, "source.db");  // legacy — superseded by oshb.db/sblgnt.db
 const OSHB_DB_PATH    = path.join(CONTENT_DIR, "oshb.db");
 const SBLGNT_DB_PATH  = path.join(CONTENT_DIR, "sblgnt.db");

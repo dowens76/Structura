@@ -132,7 +132,7 @@ if (existsSync(nodeSidecarSrc)) {
 // Tauri's bundle.resources maps source paths (relative to src-tauri/) to
 // destination paths (relative to resource_dir, which on Windows is the exe dir).
 // We must replicate that mapping exactly so the app finds files at the same
-// paths it expects at runtime (e.g. resource_dir/"server", resource_dir/"databases").
+// paths it expects at runtime (e.g. resource_dir/"server", resource_dir/"seed").
 const bundleResources = tauriConf.bundle?.resources ?? {};
 for (const [src, dst] of Object.entries(bundleResources)) {
   const srcAbs = path.join(ROOT, "src-tauri", src);

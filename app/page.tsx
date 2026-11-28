@@ -8,6 +8,10 @@ import { isPackAvailable } from "@/lib/content/availability";
 import { listState } from "@/lib/content/store";
 import { redirect } from "next/navigation";
 
+// Must run per request: the setup redirect depends on this machine's content
+// folder, which doesn't exist at build time.
+export const dynamic = "force-dynamic";
+
 export default async function Home() {
   // First launch without bundled texts (or the first after upgrading from a
   // build that bundled them): let the user choose what to download.
