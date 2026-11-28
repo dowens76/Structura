@@ -5,6 +5,8 @@ import * as userSchema from "./user-schema";
 import * as lexicaSchema from "./lexica-schema";
 import path from "path";
 import fs from "fs";
+import { CONTENT_DIR } from "../content/paths";
+import { ContentNotInstalledError } from "../content/errors";
 
 // ── Retry-on-lock DB open ────────────────────────────────────────────────────
 //
@@ -134,23 +136,26 @@ const USER_DATA_DIR = process.env.STRUCTURA_USER_DATA_DIR
 const SEED_DIR = process.env.STRUCTURA_SEED_DIR
   ?? path.join(RESOURCES_DIR, "seed");
 
-const SOURCE_DB_PATH  = path.join(RESOURCES_DIR, "source.db");  // legacy — superseded by oshb.db/sblgnt.db
-const OSHB_DB_PATH    = path.join(RESOURCES_DIR, "oshb.db");
-const SBLGNT_DB_PATH  = path.join(RESOURCES_DIR, "sblgnt.db");
-const LEXICA_DB_PATH  = path.join(RESOURCES_DIR, "lexica.db");  // legacy fallback only
-const LXX_DB_PATH     = path.join(RESOURCES_DIR, "lxx.db");
-const ULT_DB_PATH     = path.join(RESOURCES_DIR, "ult.db");
-const VCB_DB_PATH     = path.join(RESOURCES_DIR, "vcb.db");
+// Texts and lexica are content packs (lib/content/): they live in CONTENT_DIR,
+// which falls back to RESOURCES_DIR until packaging moves them out of the
+// app bundle, and to data/ in dev. Any of them may be absent.
+const SOURCE_DB_PATH  = path.join(CONTENT_DIR, "source.db");  // legacy — superseded by oshb.db/sblgnt.db
+const OSHB_DB_PATH    = path.join(CONTENT_DIR, "oshb.db");
+const SBLGNT_DB_PATH  = path.join(CONTENT_DIR, "sblgnt.db");
+const LEXICA_DB_PATH  = path.join(CONTENT_DIR, "lexica.db");  // legacy fallback only
+const LXX_DB_PATH     = path.join(CONTENT_DIR, "lxx.db");
+const ULT_DB_PATH     = path.join(CONTENT_DIR, "ult.db");
+const VCB_DB_PATH     = path.join(CONTENT_DIR, "vcb.db");
 const USER_DB_PATH    = path.join(USER_DATA_DIR,  "user.db");
 
 // Per-lexicon DB paths (one file per lexicon source).
 const LEXICON_DB_PATHS: Record<string, string> = {
-  BDB:          path.join(RESOURCES_DIR, "bdb.db"),
-  Dodson:       path.join(RESOURCES_DIR, "dodson.db"),
-  AbbottSmith:  path.join(RESOURCES_DIR, "abbott-smith.db"),
-  LSJ:          path.join(RESOURCES_DIR, "lsj.db"),
-  UBSHebrew:    path.join(RESOURCES_DIR, "ubs-hebrew.db"),
-  UBSGreek:     path.join(RESOURCES_DIR, "ubs-greek.db"),
+  BDB:          path.join(CONTENT_DIR, "bdb.db"),
+  Dodson:       path.join(CONTENT_DIR, "dodson.db"),
+  AbbottSmith:  path.join(CONTENT_DIR, "abbott-smith.db"),
+  LSJ:          path.join(CONTENT_DIR, "lsj.db"),
+  UBSHebrew:    path.join(CONTENT_DIR, "ubs-hebrew.db"),
+  UBSGreek:     path.join(CONTENT_DIR, "ubs-greek.db"),
 };
 
 export const HEBREW_LEXICON_SOURCES = ["BDB", "UBSHebrew"] as const;
@@ -264,10 +269,16 @@ export { USER_DB_PATH };
 // module re-evaluation, so the same connection is reused across reloads.
 interface DbCache {
   sourceDb?:    ReturnType<typeof drizzle<typeof sourceSchema>>;
+  sourceSqlite?: Database.Database;
   oshbDb?:      ReturnType<typeof drizzle<typeof sourceSchema>>;
+  oshbSqlite?:  Database.Database;
   sblgntDb?:    ReturnType<typeof drizzle<typeof sourceSchema>>;
+  sblgntSqlite?: Database.Database;
   lexicaDb?:    ReturnType<typeof drizzle<typeof lexicaSchema>> | null;
+  lexicaSqlite?: Database.Database;
   lexiconDbCache?: Map<string, ReturnType<typeof drizzle<typeof lexicaSchema>> | null>;
+  lexiconSqliteCache?: Map<string, Database.Database>;
+  lookups?:     { oshb: LookupMaps; sblgnt: LookupMaps; lxx: LookupMaps };
   lxxDb?:       ReturnType<typeof drizzle<typeof sourceSchema>> | null;
   lxxSqlite?:   Database.Database | null;
   userDb?:      ReturnType<typeof drizzle<typeof userSchema>>;
@@ -280,25 +291,43 @@ const dbCache: DbCache = globalForDb.__structuraDbCache ?? (globalForDb.__struct
 
 // Per-lexicon DB cache: keyed by source name.
 const _lexiconDbCache = dbCache.lexiconDbCache ?? (dbCache.lexiconDbCache = new Map());
+const _lexiconSqliteCache = dbCache.lexiconSqliteCache ?? (dbCache.lexiconSqliteCache = new Map());
 
-/** Returns the per-source DB for OSHB (Hebrew OT). Falls back to legacy source.db if oshb.db is absent. */
+/** The pack's own file, else the legacy combined source.db, else null. */
+function resolveBiblePath(primary: string): string | null {
+  if (fs.existsSync(primary)) return primary;
+  if (fs.existsSync(SOURCE_DB_PATH)) return SOURCE_DB_PATH;
+  return null;
+}
+
+/**
+ * Returns the per-source DB for OSHB (Hebrew OT). Falls back to legacy
+ * source.db if oshb.db is absent; throws ContentNotInstalledError if neither is.
+ */
 export function getOshbDb(): ReturnType<typeof drizzle<typeof sourceSchema>> {
   if (!dbCache.oshbDb) {
-    const dbPath = fs.existsSync(OSHB_DB_PATH) ? OSHB_DB_PATH : SOURCE_DB_PATH;
+    const dbPath = resolveBiblePath(OSHB_DB_PATH);
+    if (!dbPath) throw new ContentNotInstalledError("OSHB");
     const sqlite = openDbWithRetry(dbPath, { readonly: true });
     sqlite.pragma("foreign_keys = ON");
+    dbCache.oshbSqlite = sqlite;
     dbCache.oshbDb = drizzle(sqlite, { schema: sourceSchema });
   }
   return dbCache.oshbDb;
 }
 
-/** Returns the per-source DB for SBLGNT (Greek NT). Falls back to legacy source.db if sblgnt.db is absent. */
+/**
+ * Returns the per-source DB for SBLGNT (Greek NT). Falls back to legacy
+ * source.db if sblgnt.db is absent; throws ContentNotInstalledError if neither is.
+ */
 export function getSblgntDb(): ReturnType<typeof drizzle<typeof sourceSchema>> {
   if (!dbCache.sblgntDb) {
-    const dbPath = fs.existsSync(SBLGNT_DB_PATH) ? SBLGNT_DB_PATH : SOURCE_DB_PATH;
+    const dbPath = resolveBiblePath(SBLGNT_DB_PATH);
+    if (!dbPath) throw new ContentNotInstalledError("SBLGNT");
     const sqlite = openDbWithRetry(dbPath, { readonly: true });
     sqlite.pragma("foreign_keys = ON");
     registerGreekNormalizeFn(sqlite);
+    dbCache.sblgntSqlite = sqlite;
     dbCache.sblgntDb = drizzle(sqlite, { schema: sourceSchema });
   }
   return dbCache.sblgntDb;
@@ -314,9 +343,11 @@ export function getDbAndLookups(textSource: string): { db: ReturnType<typeof dri
 export function getSourceDb() {
   if (!dbCache.sourceDb) {
     // Prefer the split oshb.db; fall back to the legacy combined source.db.
-    const dbPath = fs.existsSync(OSHB_DB_PATH) ? OSHB_DB_PATH : SOURCE_DB_PATH;
+    const dbPath = resolveBiblePath(OSHB_DB_PATH);
+    if (!dbPath) throw new ContentNotInstalledError("OSHB");
     const sqlite = openDbWithRetry(dbPath, { readonly: true });
     sqlite.pragma("foreign_keys = ON");
+    dbCache.sourceSqlite = sqlite;
     dbCache.sourceDb = drizzle(sqlite, { schema: sourceSchema });
   }
   return dbCache.sourceDb;
@@ -326,6 +357,7 @@ export function getLexicaDb() {
   if (!dbCache.lexicaDb) {
     if (!fs.existsSync(LEXICA_DB_PATH)) return null;
     const sqlite = openDbWithRetry(LEXICA_DB_PATH, { readonly: true });
+    dbCache.lexicaSqlite = sqlite;
     dbCache.lexicaDb = drizzle(sqlite, { schema: lexicaSchema });
   }
   return dbCache.lexicaDb;
@@ -345,8 +377,9 @@ export function getLexiconDb(
     _lexiconDbCache.set(source, null);
     return null;
   }
-  const sqlite = new Database(dbPath, { readonly: true });
+  const sqlite = openDbWithRetry(dbPath, { readonly: true });
   const db = drizzle(sqlite, { schema: lexicaSchema });
+  _lexiconSqliteCache.set(source, sqlite);
   _lexiconDbCache.set(source, db);
   return db;
 }
@@ -1096,37 +1129,7 @@ function _migrateUserDbInner(sqlite: Database.Database): void {
     } catch { /* best effort */ }
   }
 
-  // Seed VCB translation record if vcb.db is present but the translations row is missing
-  if (fs.existsSync(VCB_DB_PATH)) {
-    const existing = sqlite.prepare("SELECT id FROM translations WHERE abbreviation = 'VCB' LIMIT 1").get();
-    if (!existing) {
-      sqlite.prepare(
-        "INSERT OR IGNORE INTO users (id, name, email) VALUES (1, 'User', 'user@structura.app')"
-      ).run();
-      sqlite.prepare(
-        "INSERT OR IGNORE INTO workspaces (id, user_id, name) VALUES (1, 1, 'Default')"
-      ).run();
-      sqlite.prepare(
-        "INSERT OR IGNORE INTO translations (workspace_id, name, abbreviation, language, uses_kjv_versification, versification_scheme) VALUES (1, 'Vietnamese Contemporary Bible 2015', 'VCB', 'Vietnamese', 1, 'vietnamese')"
-      ).run();
-    }
-  }
-
-  // Seed ULT translation record if ult.db is present but the translations row is missing
-  if (fs.existsSync(ULT_DB_PATH)) {
-    const existing = sqlite.prepare("SELECT id FROM translations WHERE abbreviation = 'ULT' LIMIT 1").get();
-    if (!existing) {
-      sqlite.prepare(
-        "INSERT OR IGNORE INTO users (id, name, email) VALUES (1, 'User', 'user@structura.app')"
-      ).run();
-      sqlite.prepare(
-        "INSERT OR IGNORE INTO workspaces (id, user_id, name) VALUES (1, 1, 'Default')"
-      ).run();
-      sqlite.prepare(
-        "INSERT OR IGNORE INTO translations (workspace_id, name, abbreviation, language, uses_kjv_versification, versification_scheme) VALUES (1, 'UnfoldingWord Literal Text', 'ULT', 'English', 1, 'kjv')"
-      ).run();
-    }
-  }
+  seedBuiltinTranslationRows(sqlite);
 
   // Must stay last: it rewrites unique indexes that earlier steps above
   // (re)create in their pre-versions shape via CREATE ... IF NOT EXISTS.
@@ -1257,6 +1260,45 @@ function migrateToVersions(sqlite: Database.Database): void {
   }
 }
 
+/**
+ * Add the translations row for each built-in translation pack (VCB, ULT)
+ * whose file is present but whose row is missing. Runs at startup and again
+ * when one of those packs is installed.
+ */
+function seedBuiltinTranslationRows(sqlite: Database.Database): void {
+  // Seed VCB translation record if vcb.db is present but the translations row is missing
+  if (fs.existsSync(VCB_DB_PATH)) {
+    const existing = sqlite.prepare("SELECT id FROM translations WHERE abbreviation = 'VCB' LIMIT 1").get();
+    if (!existing) {
+      sqlite.prepare(
+        "INSERT OR IGNORE INTO users (id, name, email) VALUES (1, 'User', 'user@structura.app')"
+      ).run();
+      sqlite.prepare(
+        "INSERT OR IGNORE INTO workspaces (id, user_id, name) VALUES (1, 1, 'Default')"
+      ).run();
+      sqlite.prepare(
+        "INSERT OR IGNORE INTO translations (workspace_id, name, abbreviation, language, uses_kjv_versification, versification_scheme) VALUES (1, 'Vietnamese Contemporary Bible 2015', 'VCB', 'Vietnamese', 1, 'vietnamese')"
+      ).run();
+    }
+  }
+
+  // Seed ULT translation record if ult.db is present but the translations row is missing
+  if (fs.existsSync(ULT_DB_PATH)) {
+    const existing = sqlite.prepare("SELECT id FROM translations WHERE abbreviation = 'ULT' LIMIT 1").get();
+    if (!existing) {
+      sqlite.prepare(
+        "INSERT OR IGNORE INTO users (id, name, email) VALUES (1, 'User', 'user@structura.app')"
+      ).run();
+      sqlite.prepare(
+        "INSERT OR IGNORE INTO workspaces (id, user_id, name) VALUES (1, 1, 'Default')"
+      ).run();
+      sqlite.prepare(
+        "INSERT OR IGNORE INTO translations (workspace_id, name, abbreviation, language, uses_kjv_versification, versification_scheme) VALUES (1, 'UnfoldingWord Literal Text', 'ULT', 'English', 1, 'kjv')"
+      ).run();
+    }
+  }
+}
+
 export function getUserDb() {
   if (!dbCache.userDb) {
     const sqlite = openDbWithRetry(USER_DB_PATH, {});
@@ -1299,16 +1341,100 @@ export function getVcbSqlite(): Database.Database | null {
   return dbCache.vcbSqlite;
 }
 
-export const sourceDb     = getSourceDb();
+// Opened lazily on first use rather than at import: oshb.db may not be
+// installed, and every route imports this module. Using it without OSHB
+// installed throws ContentNotInstalledError at the call site.
+export const sourceDb = new Proxy({} as ReturnType<typeof getSourceDb>, {
+  get(_target, prop) {
+    const db = getSourceDb();
+    const value = Reflect.get(db, prop, db);
+    return typeof value === "function" ? value.bind(db) : value;
+  },
+});
 export const userDb       = getUserDb();
 export const userSqlite   = getUserSqlite();
 
 // Per-source lookup maps.  oshbLookups also serves as the canonical lookup for
 // source-independent queries (books, languages) since all lookup tables are
 // identical across oshb.db and sblgnt.db.
-const _oshbLookupPath   = fs.existsSync(OSHB_DB_PATH)   ? OSHB_DB_PATH   : SOURCE_DB_PATH;
-const _sblgntLookupPath = fs.existsSync(SBLGNT_DB_PATH) ? SBLGNT_DB_PATH : SOURCE_DB_PATH;
-export const oshbLookups   = loadLookupMaps(_oshbLookupPath);
-export const sblgntLookups = loadLookupMaps(_sblgntLookupPath);
+//
+// Each map is one object shared through dbCache, updated in place, so that a
+// pack installed or removed at runtime is reflected everywhere the map was
+// imported (including duplicate module instances in Next.js dev).
+const _lookups = dbCache.lookups ?? (dbCache.lookups = {
+  oshb: { ...EMPTY_LOOKUP_MAPS }, sblgnt: { ...EMPTY_LOOKUP_MAPS }, lxx: { ...EMPTY_LOOKUP_MAPS },
+});
+function refreshLookups(which: "oshb" | "sblgnt" | "lxx"): void {
+  const dbPath =
+    which === "oshb"   ? resolveBiblePath(OSHB_DB_PATH) :
+    which === "sblgnt" ? resolveBiblePath(SBLGNT_DB_PATH) :
+    LXX_DB_PATH;
+  Object.assign(_lookups[which], dbPath ? loadLookupMaps(dbPath) : EMPTY_LOOKUP_MAPS);
+}
+refreshLookups("oshb");
+refreshLookups("sblgnt");
+refreshLookups("lxx");
+export const oshbLookups   = _lookups.oshb;
+export const sblgntLookups = _lookups.sblgnt;
 export const sourceLookups = oshbLookups; // tense map: X=perfect, Y=pluperfect
-export const lxxLookups    = loadLookupMaps(LXX_DB_PATH);
+export const lxxLookups    = _lookups.lxx;
+
+// ── Content pack lifecycle ────────────────────────────────────────────────────
+
+function closeQuietly(sqlite: Database.Database | null | undefined): void {
+  try { sqlite?.close(); } catch { /* already closed */ }
+}
+
+/**
+ * Close and forget every cached connection to a content pack's file. Needed
+ * before replacing or deleting it (Windows locks open files) and so the next
+ * use reopens the new file instead of a stale or cached-missing handle.
+ */
+export function closeContentDb(packId: string): void {
+  switch (packId) {
+    case "OSHB":
+      closeQuietly(dbCache.oshbSqlite);
+      closeQuietly(dbCache.sourceSqlite);
+      dbCache.oshbDb = dbCache.oshbSqlite = undefined;
+      dbCache.sourceDb = dbCache.sourceSqlite = undefined;
+      break;
+    case "SBLGNT":
+      closeQuietly(dbCache.sblgntSqlite);
+      dbCache.sblgntDb = dbCache.sblgntSqlite = undefined;
+      break;
+    case "LXX":
+      closeQuietly(dbCache.lxxSqlite);
+      dbCache.lxxDb = dbCache.lxxSqlite = undefined;
+      break;
+    case "ULT":
+      closeQuietly(dbCache.ultSqlite);
+      dbCache.ultSqlite = undefined;
+      break;
+    case "VCB":
+      closeQuietly(dbCache.vcbSqlite);
+      dbCache.vcbSqlite = undefined;
+      break;
+    default:
+      if (packId in LEXICON_DB_PATHS) {
+        closeQuietly(_lexiconSqliteCache.get(packId));
+        _lexiconSqliteCache.delete(packId);
+        _lexiconDbCache.delete(packId);
+      }
+  }
+}
+
+/**
+ * Called by the content store (lib/content/store.ts) around installs and
+ * removals. "before-replace" releases the file; "installed" / "removed"
+ * refresh everything derived from it.
+ */
+export function onContentChanged(packId: string, phase: "before-replace" | "installed" | "removed"): void {
+  closeContentDb(packId);
+  if (phase === "before-replace") return;
+  if (packId === "OSHB")   refreshLookups("oshb");
+  if (packId === "SBLGNT") refreshLookups("sblgnt");
+  if (packId === "LXX")    refreshLookups("lxx");
+  if (phase === "installed" && (packId === "ULT" || packId === "VCB")) {
+    seedBuiltinTranslationRows(getUserSqlite());
+  }
+}
