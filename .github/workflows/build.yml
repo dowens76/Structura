@@ -198,6 +198,9 @@ jobs:
           # MSIX_IDENTITY_NAME defaults to "DanielOwens.Structura" if unset.
           MSIX_PUBLISHER: ${{ secrets.MSIX_PUBLISHER }}
           MSIX_IDENTITY_NAME: ${{ secrets.MSIX_IDENTITY_NAME }}
+          # Manual (test) builds get the run number as the 4th version part, so
+          # each installs as an upgrade; tagged releases keep .0 for the Store.
+          MSIX_REVISION: ${{ startsWith(github.ref, 'refs/tags/v') && '0' || github.run_number }}
           # Optional: sign the MSIX locally (not needed for Store submission).
           WINDOWS_CODESIGN_P12: ${{ secrets.WINDOWS_CODESIGN_P12 }}
           WINDOWS_CODESIGN_PASSWORD: ${{ secrets.WINDOWS_CODESIGN_PASSWORD }}
