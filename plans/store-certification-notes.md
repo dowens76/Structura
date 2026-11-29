@@ -38,7 +38,8 @@ Paste into Partner Center → the submission → **Notes for certification**:
 - [ ] On a Windows test machine with the built `.msix` installed:
   - [ ] First launch shows "Choose your texts"; installing SBLGNT works.
   - [ ] Content lands under
-        `%LOCALAPPDATA%\Packages\<package>\LocalCache\Local\com.structura.app\content`.
+        `%LOCALAPPDATA%\Packages\<package>\LocalCache\content`, and nothing
+        is created under `%LOCALAPPDATA%\com.structura.app\content`.
   - [ ] Remove a text, install a newer `.msix` over it: the text stays removed.
   - [ ] Uninstall: the content folder is gone.
   - [ ] With networking disabled, first launch shows the offline message with
