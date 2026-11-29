@@ -109,11 +109,13 @@ interface HomeContentProps {
   translationOnly?: boolean;
   ultBooks?: string[];
   vcbBooks?: string[];
+  /** A translation is installed but neither the Hebrew OT nor the Greek NT, so it has no books to open. */
+  translationNeedsSource?: boolean;
   /** Texts are downloadable content packs (packaged app), not dev imports. */
   canInstallTexts?: boolean;
 }
 
-export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnly = false, ultBooks = [], vcbBooks = [], canInstallTexts = false }: HomeContentProps) {
+export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnly = false, ultBooks = [], vcbBooks = [], canInstallTexts = false, translationNeedsSource = false }: HomeContentProps) {
   const { t, bookName, locale } = useTranslation();
   const hasData = otBooks.length + ntBooks.length + lxxBooks.length > 0;
   const [hiddenSources, setHiddenSources] = useState<string[]>([]);
@@ -277,6 +279,17 @@ export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnl
             </Link>
           </div>
         </header>
+
+        {translationNeedsSource && (
+          <div className="mb-8 text-sm rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 flex items-center justify-between gap-3 flex-wrap">
+            <span>{t("home.translationNeedsSource")}</span>
+            {canInstallTexts && (
+              <Link href="/content" className="text-sm font-medium hover:underline" style={{ color: "var(--accent)" }}>
+                {t("content.title")}
+              </Link>
+            )}
+          </div>
+        )}
 
         {translationOnly && translationBooks.length > 0 ? (
           <TranslationBookGrid books={translationBooks} title={translationLabel} bookName={bookName} />

@@ -8,6 +8,7 @@ import { useTranslation } from "@/lib/i18n/LocaleContext";
 import type { PackKind } from "@/lib/content/catalog";
 import { InstallFromFileButton, ProgressLine } from "./BuiltInTexts";
 import { formatBytes, useContent } from "./useContent";
+import { translationsWithoutSource } from "./dependencies";
 
 const KINDS: PackKind[] = ["bible", "translation", "lexicon"];
 
@@ -32,6 +33,7 @@ export default function SetupScreen() {
     (acc, p) => ({ gz: acc.gz + (p.remote?.gzBytes ?? 0), disk: acc.disk + (p.remote?.bytes ?? 0) }),
     { gz: 0, disk: 0 },
   );
+  const sourceless = translationsWithoutSource(packs, (p) => !!p.installed || !unticked.has(p.id));
   const failed = packs.filter((p) => !p.installed && progress[p.id]?.status === "error");
   const allDone = started && !busy && pending.length === 0;
 
@@ -99,6 +101,11 @@ export default function SetupScreen() {
 
         {overview && (
           <div className="space-y-3">
+            {sourceless.length > 0 && (
+              <p className="text-sm text-amber-700 dark:text-amber-400">
+              {t("content.translationNeedsSource", { names: sourceless.map((p) => p.name[locale]).join(", ") })}
+            </p>
+            )}
             {pending.length > 0 && !overview.offline && (
               <p className="text-xs text-stone-500 dark:text-stone-400">
                 {t("content.setupTotals", { download: formatBytes(totals.gz), disk: formatBytes(totals.disk) })}

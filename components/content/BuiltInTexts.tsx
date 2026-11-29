@@ -8,6 +8,7 @@ import { useTranslation } from "@/lib/i18n/LocaleContext";
 import type { PackKind } from "@/lib/content/catalog";
 import type { InstallProgressInfo, PackOverview } from "@/lib/content/api-types";
 import { formatBytes, useContent } from "./useContent";
+import { translationsWithoutSource } from "./dependencies";
 
 const KINDS: PackKind[] = ["bible", "translation", "lexicon"];
 
@@ -59,8 +60,8 @@ export function InstallFromFileButton({
 }
 
 function RemoveConfirm({
-  packs, onCancel, onConfirm,
-}: { packs: PackOverview[]; onCancel: () => void; onConfirm: () => void }) {
+  packs, orphaned, onCancel, onConfirm,
+}: { packs: PackOverview[]; orphaned: PackOverview[]; onCancel: () => void; onConfirm: () => void }) {
   const { t, locale } = useTranslation();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true">
@@ -90,6 +91,11 @@ function RemoveConfirm({
             </li>
           ))}
         </ul>
+        {orphaned.length > 0 && (
+          <p className="text-sm text-amber-700 dark:text-amber-400">
+            {t("content.warnTranslationNoBooks", { names: orphaned.map((p) => p.name[locale]).join(", ") })}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onCancel}>{t("content.cancel")}</Button>
           <Button variant="danger" onClick={onConfirm}>{t("content.remove")}</Button>
@@ -127,6 +133,11 @@ export default function BuiltInTexts({ highlight }: { highlight?: string }) {
   const selectedPacks = packs.filter((p) => selected.has(p.id));
   const toInstall = selectedPacks.filter((p) => p.status === "removed" || p.status === "not_installed");
   const toRemove = selectedPacks.filter((p) => p.status === "installed" || p.status === "update_available");
+  // Installed or selected to install, yet no source text to open through.
+  const sourceless = translationsWithoutSource(packs, (p) => !!p.installed || toInstall.includes(p));
+  // Translations the selected removal would leave with no books to open.
+  const orphaned = translationsWithoutSource(packs, (p) => !!p.installed && !toRemove.includes(p))
+    .filter(() => translationsWithoutSource(packs, (p) => !!p.installed).length === 0);
   const writable = !!overview?.writable;
   const canDownload = writable && !overview?.offline;
 
@@ -228,6 +239,12 @@ export default function BuiltInTexts({ highlight }: { highlight?: string }) {
         );
       })}
 
+      {overview && sourceless.length > 0 && (
+        <p className="text-sm text-amber-700 dark:text-amber-400">
+          {t("content.translationNeedsSource", { names: sourceless.map((p) => p.name[locale]).join(", ") })}
+        </p>
+      )}
+
       {overview && writable && (
         <div className="flex flex-wrap gap-2 pt-2">
           <Button size="sm" disabled={!canDownload || busy || toInstall.length === 0} onClick={() => install(toInstall.map((p) => p.id))}>
@@ -243,6 +260,7 @@ export default function BuiltInTexts({ highlight }: { highlight?: string }) {
       {confirming && (
         <RemoveConfirm
           packs={toRemove}
+          orphaned={orphaned}
           onCancel={() => setConfirming(false)}
           onConfirm={async () => {
             setConfirming(false);

@@ -1,7 +1,7 @@
 import { getBooks, getBooksWithWords, getWorkspaceById, getUltBooks, getVcbBooks } from "@/lib/db/queries";
 import type { Book } from "@/lib/db/schema";
 import type { Testament } from "@/lib/morphology/types";
-import { LXX_BOOK_DISPLAY_ORDER } from "@/lib/utils/osis";
+import { LXX_BOOK_DISPLAY_ORDER, OSIS_BOOKS_OT, OSIS_BOOKS_NT } from "@/lib/utils/osis";
 import { getActiveWorkspaceId } from "@/lib/workspace";
 import HomeContent from "@/components/home/HomeContent";
 import { isPackAvailable } from "@/lib/content/availability";
@@ -24,6 +24,7 @@ export default async function Home() {
   let ultBooks: string[] = [];
   let vcbBooks: string[] = [];
   let translationOnly = false;
+  let translationInstalled = false;
 
   try {
     const workspaceId = await getActiveWorkspaceId();
@@ -46,6 +47,16 @@ export default async function Home() {
     // Always fetch so footer can show license lines when installed.
     ultBooks = getUltBooks();
     vcbBooks = getVcbBooks();
+    translationInstalled = ultBooks.length + vcbBooks.length > 0;
+    // Translations are read through the Hebrew OT / Greek NT chapter pages,
+    // so list only the books whose source text is installed: a user with only
+    // the Hebrew OT sees ULT's Genesis–Malachi.
+    const readable = new Set([
+      ...(otBooks.length ? OSIS_BOOKS_OT : []),
+      ...(ntBooks.length ? OSIS_BOOKS_NT : []),
+    ]);
+    ultBooks = ultBooks.filter((b) => readable.has(b));
+    vcbBooks = vcbBooks.filter((b) => readable.has(b));
   } catch {
     // DB not initialized yet
   }
@@ -59,6 +70,7 @@ export default async function Home() {
       ultBooks={ultBooks}
       vcbBooks={vcbBooks}
       canInstallTexts={HAS_DEDICATED_CONTENT_DIR}
+      translationNeedsSource={translationInstalled && otBooks.length + ntBooks.length === 0}
     />
   );
 }
