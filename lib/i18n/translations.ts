@@ -180,7 +180,7 @@ const en = {
   },
   // ── Privacy policy page ─────────────────────────────────────────────────────
   privacyPolicy: {
-    effectiveDate: "Effective date: November 28, 2026",
+    effectiveDate: "Effective date: November 29, 2026",
     overviewHeading: "Overview",
     overviewBody: "Structura is a personal Bible study tool. This policy explains how the application handles any information you enter into it.",
     personalInfoHeading: "Personal Information Is Optional",
@@ -2178,7 +2178,7 @@ const vi: Translations = {
     bookGroupings: "Nhóm sách",
   },
   privacyPolicy: {
-    effectiveDate: "Ngày hiệu lực: 28 tháng 11, 2026",
+    effectiveDate: "Ngày hiệu lực: 29 tháng 11, 2026",
     overviewHeading: "Tổng quan",
     overviewBody: "Structura là một công cụ nghiên cứu Kinh Thánh cá nhân. Chính sách này giải thích cách ứng dụng xử lý bất kỳ thông tin nào bạn nhập vào.",
     personalInfoHeading: "Thông Tin Cá Nhân Là Tùy Chọn",
