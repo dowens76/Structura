@@ -94,7 +94,7 @@ export default function ExportTextView({
   availableTranslations,
   translationVerseData,
   translationFootnoteData,
-  wordArrows,
+  wordArrows: allWordArrows,
   lineAnnotations,
   rstRelations: allRstRelations,
   lineGroups,
@@ -151,6 +151,21 @@ export default function ExportTextView({
     };
     return allRstRelations.filter((r) => keep(r.groupId, new Set()));
   }, [allRstRelations, words, verseRange]);
+
+  // Word arrows are drawn only when both ends are in the picked range.
+  const wordArrows = useMemo(() => {
+    if (!verseRange) return allWordArrows;
+    const inRange = new Set(words.flatMap((w) => [w.wordId, ...(w.qere ?? []).map((q) => q.wordId)]));
+    // An end is a source word id, or a translation word "tv:ABBR:Book.ch.v.n".
+    const endInRange = (id: string) => {
+      if (inRange.has(id)) return true;
+      const m = /^tv:[^:]+:[^.]+\.(\d+)\.(\d+)\.\d+$/.exec(id);
+      if (!m) return false;
+      const k = verseKey(Number(m[1]), Number(m[2]));
+      return k >= verseRange.from && k <= verseRange.to;
+    };
+    return allWordArrows.filter((a) => endInRange(a.fromWordId) && endInRange(a.toWordId));
+  }, [allWordArrows, words, verseRange]);
 
   const allWordIndex = useMemo(
     () => new Map(allWords.map((w, i) => [w.wordId, i])),
