@@ -544,6 +544,38 @@
       opacity: 0.6;
     }
 
+    .offline-content {
+      max-width: 36rem;
+      margin: 2.5rem auto 0;
+    }
+
+    h4.offline-content-title {
+      font-family: var(--serif);
+      font-size: 1.25rem;
+      font-weight: normal;
+      color: var(--navy);
+      margin: 0 0 0.5rem;
+    }
+
+    .offline-content-note {
+      font-size: 0.95rem;
+      opacity: 0.8;
+      margin: 0 0 0.75rem;
+    }
+
+    #content-download {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    #content-download li {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
     
 
   </style>
@@ -582,8 +614,8 @@
   <div class="feature-inner reveal">
     <div class="feature-text">
       <span class="feature-label">Source Texts</span>
-      <h2 class="feature-title">Standard biblical texts, ready on first launch.</h2>
-      <p class="feature-desc">The Hebrew Bible, Septuagint, and Greek NT ship bundled with full morphological tagging. English and Vietnamese translations included. Import any other translation by chapter or full USFM file.</p>
+      <h2 class="feature-title">Standard biblical texts, installed when you need them.</h2>
+      <p class="feature-desc">Choose the Hebrew Bible, Septuagint, and Greek NT, all with full morphological tagging, plus English and Vietnamese translations and lexica, the first time you open Structura. Add or remove them later under Manage Content, or install them from a downloaded file on a computer without internet access. Import any other translation by chapter or full USFM file.</p>
     </div>
     <div class="feature-media">
       <div class="slider-wrap" id="sw-1">
@@ -860,6 +892,21 @@
   <h3 class="downloads-title" id="downloads-title">Loading latest release...</h2>
   <ul id="downloads-list"></ul>
 
+  <div class="offline-content">
+    <h4 class="offline-content-title">Offline texts</h4>
+    <p class="offline-content-note">
+      Structura downloads its Bible texts and lexica from within the app.
+      For a computer without internet access, download this file and choose
+      <strong>Install from file…</strong> on Structura’s first-launch screen or
+      under <strong>Manage Content</strong>.
+    </p>
+    <ul id="content-download">
+      <li>
+        <a class="download-link" href="https://github.com/dowens76/Structura/releases?q=content-v&amp;expanded=true" target="_blank" rel="noopener">Find the texts download on GitHub</a>
+      </li>
+    </ul>
+  </div>
+
 <!-- <div class="cta-buttons">
     <a class="btn btn-lg btn-navy" href="https://github.com/dowens76/Structura/releases" target="_blank" rel="noopener">⬇ View All Downloads</a>
     <a class="btn btn-lg btn-outline" href="https://github.com/dowens76/Structura" target="_blank" rel="noopener">View Source Code on GitHub</a>
@@ -926,6 +973,39 @@ async function loadLatestRelease() {
 }
 
 loadLatestRelease();
+
+// Content releases (content-vN) are never marked "latest", so find the newest
+// one in the release list and link its Structura-Content-vN.zip. On failure
+// the static link to GitHub's release list stays in place.
+async function loadContentRelease() {
+  const list = document.getElementById('content-download');
+  try {
+    const response = await fetch(
+      'https://api.github.com/repos/dowens76/structura/releases?per_page=50'
+    );
+    if (!response.ok) throw new Error('GitHub API request failed');
+    const releases = await response.json();
+    const release = releases.find(r => /^content-v\d+$/.test(r.tag_name) && !r.draft);
+    const asset = release && release.assets.find(a => /^Structura-Content-.*\.zip$/.test(a.name));
+    if (!asset) return;
+
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = asset.browser_download_url;
+    a.textContent = asset.name;
+    a.className = 'download-link';
+    const size = document.createElement('span');
+    size.className = 'download-size';
+    size.textContent = `${(asset.size / (1024 * 1024)).toFixed(1)} MB`;
+    li.appendChild(a);
+    li.appendChild(size);
+    list.replaceChildren(li);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+loadContentRelease();
 </script>
 
 <!-- ── Footer ────────────────────────────────────────────────────────── -->
