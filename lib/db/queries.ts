@@ -446,12 +446,34 @@ export async function getAvailableTranslationsForChapter(
     .orderBy(asc(translations.sortOrder), asc(translations.abbreviation));
 }
 
+/**
+ * translation_verses has no unique constraint on (translation_id, osis_ref),
+ * and duplicates do exist in real DBs (re-imports that failed to delete the
+ * old rows because they matched on a stale book_id, workspace imports that
+ * copied a shared translation's verses, USFM files with repeated \v
+ * numbers). Every reader must see exactly one row per verse, or the export
+ * page renders the verse twice (duplicate React keys) and the chapter
+ * editor's `.find()` can PATCH a different row than the one displayed.
+ * Keep the highest id — the most recent write — matching ChapterDisplay's
+ * own client-side dedupe.
+ */
+function dedupeTranslationVerses<T extends { id: number; osisRef: string }>(rows: T[]): T[] {
+  const latest = new Map<string, T>();
+  for (const r of rows) {
+    const prev = latest.get(r.osisRef);
+    if (!prev || r.id > prev.id) latest.set(r.osisRef, r);
+  }
+  if (latest.size === rows.length) return rows;
+  const keep = new Set(latest.values());
+  return rows.filter((r) => keep.has(r));
+}
+
 /** Returns all translation verses for a full book (used for USFM export). */
 export async function getBookTranslationVerses(
   translationId: number,
   osisBook: string,
 ): Promise<TranslationVerse[]> {
-  return userDb
+  const rows = await userDb
     .select()
     .from(translationVerses)
     .where(
@@ -461,6 +483,7 @@ export async function getBookTranslationVerses(
       )
     )
     .orderBy(asc(translationVerses.chapter), asc(translationVerses.verse));
+  return dedupeTranslationVerses(rows);
 }
 
 export async function getTranslationVerses(
@@ -517,7 +540,8 @@ export async function getTranslationVerses(
         )
       )
       .orderBy(asc(translationVerses.verse));
-    return currentBookId == null ? rows : rows.map((r) => ({ ...r, bookId: currentBookId }));
+    const unique = dedupeTranslationVerses(rows);
+    return currentBookId == null ? unique : unique.map((r) => ({ ...r, bookId: currentBookId }));
   }
 
   // Cross-chapter remapping (e.g. MT Jonah 2 fetches KJV Jonah 1:17 + Jonah 2:1-10)
@@ -538,7 +562,7 @@ export async function getTranslationVerses(
           lte(translationVerses.verse, verseEnd)
         )
       );
-    for (const row of rows) {
+    for (const row of dedupeTranslationVerses(rows)) {
       allResults.push({
         ...row,
         bookId: currentBookId ?? row.bookId,

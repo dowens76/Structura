@@ -5,7 +5,7 @@ import { parseUsfmFile } from "@/lib/utils/usfm-full-parser";
 import { upsertTranslation, getBook, getOrCreateDefaultVersion } from "@/lib/db/queries";
 import { userDb } from "@/lib/db";
 import { translations, translationVerses, translationFootnotes, translationHeadings, paragraphBreaks, lineIndents, sceneBreaks } from "@/lib/db/schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, like } from "drizzle-orm";
 import { formatOsisRef } from "@/lib/utils/osis";
 import { hasPsalmSuperscriptionOffset } from "@/lib/versification/mt-kjv-mapping";
 import { schemeUsesKjvPsalmOffset } from "@/lib/versification/schemes";
@@ -123,8 +123,7 @@ export async function importTranslationAction(
     .where(
       and(
         eq(translationVerses.translationId, translationId),
-        eq(translationVerses.bookId, book.id),
-        eq(translationVerses.chapter, chapter)
+        like(translationVerses.osisRef, `${osisBook}.${chapter}.%`)
       )
     );
 
@@ -187,7 +186,7 @@ async function importSingleUsfmFile(
   if (chaptersToProcess === null) {
     // Overwrite all: wholesale book-level delete
     await userDb.delete(translationVerses).where(
-      and(eq(translationVerses.translationId, translationId), eq(translationVerses.bookId, book.id))
+      and(eq(translationVerses.translationId, translationId), like(translationVerses.osisRef, `${osisBook}.%`))
     );
     await userDb.delete(translationFootnotes).where(
       and(eq(translationFootnotes.translationId, translationId), eq(translationFootnotes.book, osisBook))
@@ -220,7 +219,7 @@ async function importSingleUsfmFile(
     const chapterList = [...chaptersToProcess];
     if (chapterList.length > 0) {
       await userDb.delete(translationVerses).where(
-        and(eq(translationVerses.translationId, translationId), eq(translationVerses.bookId, book.id),
+        and(eq(translationVerses.translationId, translationId), like(translationVerses.osisRef, `${osisBook}.%`),
           inArray(translationVerses.chapter, chapterList))
       );
       await userDb.delete(translationFootnotes).where(
@@ -448,8 +447,7 @@ export async function checkExistingVersesAction(
     .where(
       and(
         eq(translationVerses.translationId, trans[0].id),
-        eq(translationVerses.bookId, book.id),
-        eq(translationVerses.chapter, chapter)
+        like(translationVerses.osisRef, `${osisBook}.${chapter}.%`)
       )
     );
 
@@ -494,7 +492,7 @@ export async function checkUsfmConflictsAction(
       .from(translationVerses)
       .where(and(
         eq(translationVerses.translationId, translationId),
-        eq(translationVerses.bookId, book.id),
+        like(translationVerses.osisRef, `${osisBook}.%`),
       ));
 
     const existingSet = new Set(existingRows.map(r => r.chapter));

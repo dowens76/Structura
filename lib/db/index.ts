@@ -1137,11 +1137,79 @@ function _migrateUserDbInner(sqlite: Database.Database): void {
     } catch { /* best effort */ }
   }
 
+  dedupeTranslationVerses(sqlite);
+
   seedBuiltinTranslationRows(sqlite);
 
   // Must stay last: it rewrites unique indexes that earlier steps above
   // (re)create in their pre-versions shape via CREATE ... IF NOT EXISTS.
   migrateToVersions(sqlite);
+}
+
+/**
+ * Removes duplicate translation_verses rows (same translation_id + osis_ref).
+ * They came from two write bugs, both fixed (Nov 2026):
+ *  - USFM/paste re-imports deleted the old rows by `book_id`, a snapshot of a
+ *    source-db id that drifts across rebuilds, so a re-import after drift
+ *    deleted nothing and inserted a second copy of every verse.
+ *  - Workspace import copied a shared translation's verses into the target
+ *    workspace as new rows of the same translation.
+ * Readers already pick the highest id per verse (getTranslationVerses); this
+ * just clears the dead rows. Exact-text duplicates are deleted outright. An
+ * older row whose book_id differs from the newest row's is a superseded
+ * import: it is copied into translation_verses_superseded (in case an edit
+ * landed on it) and then deleted. Same-book_id rows with different text
+ * (one USFM file repeating a \v number) are left alone. Idempotent and cheap.
+ */
+function dedupeTranslationVerses(sqlite: Database.Database): void {
+  try {
+    sqlite.exec(`
+      DELETE FROM translation_verses WHERE id IN (
+        SELECT a.id FROM translation_verses a
+        JOIN translation_verses b
+          ON b.translation_id = a.translation_id AND b.osis_ref = a.osis_ref
+         AND b.id > a.id AND b.text = a.text
+      );
+    `);
+
+    const staleSelect = `
+      WITH newest AS (
+        SELECT translation_id, osis_ref, MAX(id) AS max_id
+        FROM translation_verses GROUP BY translation_id, osis_ref HAVING COUNT(*) > 1
+      )
+      SELECT a.id AS id, n.max_id AS superseded_by
+      FROM newest n
+      JOIN translation_verses b ON b.id = n.max_id
+      JOIN translation_verses a
+        ON a.translation_id = n.translation_id AND a.osis_ref = n.osis_ref
+       AND a.id <> n.max_id AND a.book_id <> b.book_id
+    `;
+    const stale = sqlite.prepare(staleSelect).all() as { id: number; superseded_by: number }[];
+    if (stale.length === 0) return;
+
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS translation_verses_superseded (
+        id INTEGER PRIMARY KEY,
+        workspace_id INTEGER, translation_id INTEGER, osis_ref TEXT,
+        book_id INTEGER, chapter INTEGER, verse INTEGER, text TEXT,
+        superseded_by INTEGER,
+        superseded_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )
+    `);
+    const archive = sqlite.prepare(`
+      INSERT OR IGNORE INTO translation_verses_superseded
+        (id, workspace_id, translation_id, osis_ref, book_id, chapter, verse, text, superseded_by)
+      SELECT id, workspace_id, translation_id, osis_ref, book_id, chapter, verse, text, ?
+      FROM translation_verses WHERE id = ?
+    `);
+    const del = sqlite.prepare("DELETE FROM translation_verses WHERE id = ?");
+    for (const { id, superseded_by } of stale) {
+      archive.run(superseded_by, id);
+      del.run(id);
+    }
+  } catch (e) {
+    console.error("[migrate] translation_verses dedupe failed:", e);
+  }
 }
 
 /**

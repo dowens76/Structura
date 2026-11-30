@@ -679,31 +679,65 @@ async function importTranslationVerses(
   const srcTransIds = [...new Set(srcVerses.map((v) => v.translationId))];
   const transIdMap = await resolveTranslationIdMap(srcTransIds, tgt);
 
-  if (mode === "overwrite") {
-    const tgtTransIds = [...transIdMap.values()];
-    if (tgtTransIds.length > 0) {
-      let existingTgtVerses = await userDb
-        .select({ id: translationVerses.id, osisRef: translationVerses.osisRef })
-        .from(translationVerses)
-        .where(
-          and(
-            eq(translationVerses.workspaceId, tgt),
-            inArray(translationVerses.translationId, tgtTransIds),
-            inArray(translationVerses.chapter, chapterNums)
-          )
-        );
-      existingTgtVerses = filterVersesByChapters(existingTgtVerses, chapters);
-      const idsToDelete = existingTgtVerses.map((v) => v.id);
-      if (idsToDelete.length > 0) {
-        await userDb
-          .delete(translationVerses)
-          .where(inArray(translationVerses.id, idsToDelete));
-      }
+  // Translations are shared across workspaces (resolveTranslationIdMap maps a
+  // source translation to the *same* global row), so a target "workspace"
+  // copy of a verse is really a second row for the same (translation, verse)
+  // that every workspace then reads. Match existing rows by (translationId,
+  // osisRef) in ANY workspace: overwrite replaces them, add skips verses that
+  // already exist. Matching only within the target workspace used to insert
+  // duplicates (e.g. ESV Ps 1 twice), which surfaced as duplicate React keys.
+  const candidates = srcVerses.filter((v) => transIdMap.has(v.translationId));
+  const tgtTransIds = [...new Set(candidates.map((v) => transIdMap.get(v.translationId)!))];
+  const existingKeys = new Map<string, number[]>();
+  if (tgtTransIds.length > 0) {
+    let existing = await userDb
+      .select({ id: translationVerses.id, translationId: translationVerses.translationId, osisRef: translationVerses.osisRef })
+      .from(translationVerses)
+      .where(
+        and(
+          inArray(translationVerses.translationId, tgtTransIds),
+          inArray(translationVerses.chapter, chapterNums)
+        )
+      );
+    existing = filterVersesByChapters(existing, chapters);
+    for (const e of existing) {
+      const k = `${e.translationId}|${e.osisRef}`;
+      const ids = existingKeys.get(k) ?? [];
+      ids.push(e.id);
+      existingKeys.set(k, ids);
+    }
+  }
+
+  // Deduplicate within the source too (the source may itself carry
+  // duplicates): the highest id per (translation, osisRef) wins.
+  const latest = new Map<string, (typeof candidates)[number]>();
+  for (const v of candidates) {
+    const k = `${transIdMap.get(v.translationId)!}|${v.osisRef}`;
+    const prev = latest.get(k);
+    if (!prev || v.id > prev.id) latest.set(k, v);
+  }
+
+  const versesToInsert: (typeof candidates)[number][] = [];
+  const idsToDelete: number[] = [];
+  for (const [k, v] of latest) {
+    const existingIds = existingKeys.get(k);
+    if (!existingIds) { versesToInsert.push(v); continue; }
+    if (mode !== "overwrite") continue;
+    // Same translation, same workspace-independent row: nothing to copy.
+    if (existingIds.length === 1 && existingIds[0] === v.id) continue;
+    idsToDelete.push(...existingIds);
+    versesToInsert.push(v);
+  }
+
+  if (idsToDelete.length > 0) {
+    for (let i = 0; i < idsToDelete.length; i += 500) {
+      await userDb
+        .delete(translationVerses)
+        .where(inArray(translationVerses.id, idsToDelete.slice(i, i + 500)));
     }
   }
 
   // 2. Insert translationVerses with remapped translationId
-  const versesToInsert = srcVerses.filter((v) => transIdMap.has(v.translationId));
   if (versesToInsert.length > 0) {
     await userDb
       .insert(translationVerses)
