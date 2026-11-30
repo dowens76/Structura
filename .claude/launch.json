@@ -4,14 +4,14 @@
     {
       "name": "structura-dev",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "cd /Users/daniel/Documents/GitHub/Structura && BROWSER=none PATH=/usr/local/bin:$PATH npm run dev"],
+      "runtimeArgs": ["-c", "cd /Users/daniel/Github/Structura && BROWSER=none PATH=/usr/local/bin:$PATH npm run dev"],
       "port": 3000,
       "autoPort": true
     },
     {
       "name": "structura-docs",
       "runtimeExecutable": "/bin/sh",
-      "runtimeArgs": ["-c", "python3 -m http.server 3001 --directory /Users/daniel/Documents/GitHub/Structura/docs"],
+      "runtimeArgs": ["-c", "python3 -m http.server 3001 --directory /Users/daniel/Github/Structura/docs"],
       "port": 3001
     }
   ]
