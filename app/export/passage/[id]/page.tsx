@@ -35,6 +35,7 @@ import type { TextSource } from "@/lib/morphology/types";
 import { OSIS_REF_BOOK_NAMES } from "@/lib/utils/osis";
 import ExportLayout, { type ExportPrintHeader } from "@/components/export/ExportLayout";
 import ExportTextView from "@/components/export/ExportTextView";
+import { collectVerseRefs } from "@/lib/export/verseRange";
 import { getActiveWorkspaceId } from "@/lib/workspace";
 import { getActiveVersionId } from "@/lib/versions/activeVersion";
 import { tiptapToHtml } from "@/lib/utils/tiptap-text";
@@ -291,7 +292,7 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
 
   return (
     <div data-export-page style={{ backgroundColor: "var(--background)", minHeight: "100vh" }}>
-      <ExportLayout revealHref={revealHref} filename={filename} backHref={`/${encodeURIComponent(osisBook)}/${textSource}/passage/${id}`} noteContext={noteContext} printHeader={printHeader}>
+      <ExportLayout revealHref={revealHref} filename={filename} backHref={`/${encodeURIComponent(osisBook)}/${textSource}/passage/${id}`} noteContext={noteContext} printHeader={printHeader} verses={collectVerseRefs(words)} bookName={bookName}>
         <div className="px-6 pt-4 pb-2 print:hidden" style={{ borderBottom: "1px solid var(--border)" }}>
           <h1
             style={{

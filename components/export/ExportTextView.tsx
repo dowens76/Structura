@@ -24,6 +24,8 @@ import { RELATIONSHIP_TYPES, localizeRstType } from "@/lib/morphology/clauseRela
 import { useTranslation } from "@/lib/i18n/LocaleContext";
 import type { RstTypeEntry } from "@/lib/morphology/clauseRelationships";
 import { derivePoetryDisplayMaps } from "@/lib/poetry/derivePoetryDisplayMaps";
+import { useExportVerseRange } from "@/components/export/exportVerseRange";
+import { verseKey } from "@/lib/export/verseRange";
 
 // Export view is read-only — no horizontal lines are ever toggled here, so a
 // single stable empty Set avoids allocating a new one on every render.
@@ -76,7 +78,7 @@ interface Props {
 }
 
 export default function ExportTextView({
-  words,
+  words: allWords,
   book,
   chapter,
   isHebrew,
@@ -94,7 +96,7 @@ export default function ExportTextView({
   translationFootnoteData,
   wordArrows,
   lineAnnotations,
-  rstRelations,
+  rstRelations: allRstRelations,
   lineGroups,
   poetryNotations,
   displayMode = "clean",
@@ -109,6 +111,52 @@ export default function ExportTextView({
   grammarFilter = DEFAULT_GRAMMAR_FILTER,
   colorRules = [],
 }: Props) {
+  // Verse range picked in the export toolbar (null = the whole view). Every
+  // per-word map below is built from the filtered list, so annotations whose
+  // words fall outside the range simply find nothing to anchor to.
+  const verseRange = useExportVerseRange();
+  const words = useMemo(
+    () => verseRange
+      ? allWords.filter((w) => {
+          const k = verseKey(w.chapter, w.verse);
+          return k >= verseRange.from && k <= verseRange.to;
+        })
+      : allWords,
+    [allWords, verseRange],
+  );
+  // RST relations that reach outside the picked verse range are dropped
+  // whole — otherwise a label like "Cause" would point at a verse that isn't
+  // there. A relation's member (segWordId) is either a segment's first word
+  // or another relation's groupId, so a group is kept only if every member is
+  // an in-range word or a kept group.
+  const rstRelations = useMemo(() => {
+    if (!verseRange) return allRstRelations;
+    const inRange = new Set(words.map((w) => w.wordId));
+    const byGroup = new Map<string, RstRelation[]>();
+    for (const r of allRstRelations) {
+      const arr = byGroup.get(r.groupId);
+      if (arr) arr.push(r); else byGroup.set(r.groupId, [r]);
+    }
+    const memo = new Map<string, boolean>();
+    const keep = (groupId: string, seen: Set<string>): boolean => {
+      const cached = memo.get(groupId);
+      if (cached !== undefined) return cached;
+      if (seen.has(groupId)) return false; // malformed cycle
+      seen.add(groupId);
+      const ok = (byGroup.get(groupId) ?? []).every((r) =>
+        byGroup.has(r.segWordId) ? keep(r.segWordId, seen) : inRange.has(r.segWordId)
+      );
+      memo.set(groupId, ok);
+      return ok;
+    };
+    return allRstRelations.filter((r) => keep(r.groupId, new Set()));
+  }, [allRstRelations, words, verseRange]);
+
+  const allWordIndex = useMemo(
+    () => new Map(allWords.map((w, i) => [w.wordId, i])),
+    [allWords],
+  );
+
   // ── Refs for overlay positioning ─────────────────────────────────────────
   // outerRef: non-clipping wrapper — WordArrowOverlay SVG positions relative to this
   // containerRef: content container — overlay SVGs + DOM queries
@@ -152,7 +200,9 @@ export default function ExportTextView({
 
   // wordId → SpeechSection[] sorted largest-range-first (outermost → innermost).
   const wordSpeechMap = useMemo<Map<string, SpeechSection[]>>(() => {
-    const posMap = new Map(words.map((w, i) => [w.wordId, i]));
+    // Positions come from the full view so a section that starts or ends
+    // outside the picked verse range still covers its in-range words.
+    const posMap = allWordIndex;
     const sorted = [...speechSections].sort((a, b) => {
       const aLen = (posMap.get(a.endWordId) ?? 0) - (posMap.get(a.startWordId) ?? 0);
       const bLen = (posMap.get(b.endWordId) ?? 0) - (posMap.get(b.startWordId) ?? 0);
@@ -163,15 +213,16 @@ export default function ExportTextView({
       const si = posMap.get(section.startWordId) ?? -1;
       const ei = posMap.get(section.endWordId)   ?? -1;
       if (si < 0 || ei < 0) continue;
-      for (let i = si; i <= ei; i++) {
-        const wid = words[i].wordId;
-        const arr = result.get(wid);
+      for (const w of words) {
+        const i = posMap.get(w.wordId) ?? -1;
+        if (i < si || i > ei) continue;
+        const arr = result.get(w.wordId);
         if (arr) arr.push(section);
-        else result.set(wid, [section]);
+        else result.set(w.wordId, [section]);
       }
     }
     return result;
-  }, [words, speechSections]);
+  }, [words, allWordIndex, speechSections]);
 
   const wordTagMap = useMemo(
     () => new Map(wordTags.map((t) => [t.id, t])),
@@ -286,23 +337,24 @@ export default function ExportTextView({
   // ── Annotation coverage map (mirrors ChapterDisplay logic) ───────────────
   type SegAnnotationEntry = { annotation: LineAnnotation; isStart: boolean; isEnd: boolean };
   const annotationsBySegment = useMemo<Map<string, SegAnnotationEntry[]>>(() => {
-    const segIds = paragraphFirstWordIds;
-    const posMap = new Map(segIds.map((id, i) => [id, i]));
+    // Segment positions come from the full view (allWordIndex) so a clause
+    // label that starts before or ends after the picked verse range still
+    // shows on its in-range segments.
     const map = new Map<string, SegAnnotationEntry[]>();
     for (const ann of lineAnnotations) {
-      const startPos = posMap.get(ann.startWordId) ?? -1;
-      const endPos   = posMap.get(ann.endWordId)   ?? -1;
-      if (startPos < 0) continue;
-      const lo = startPos;
-      const hi = endPos >= 0 ? Math.max(startPos, endPos) : startPos;
-      for (let i = lo; i <= hi; i++) {
-        const segId = segIds[i];
+      const lo = allWordIndex.get(ann.startWordId) ?? -1;
+      if (lo < 0) continue;
+      const endIdx = allWordIndex.get(ann.endWordId) ?? -1;
+      const hi = endIdx >= 0 ? Math.max(lo, endIdx) : lo;
+      for (const segId of paragraphFirstWordIds) {
+        const i = allWordIndex.get(segId) ?? -1;
+        if (i < lo || i > hi) continue;
         if (!map.has(segId)) map.set(segId, []);
         map.get(segId)!.push({ annotation: ann, isStart: i === lo, isEnd: i === hi });
       }
     }
     return map;
-  }, [lineAnnotations, paragraphFirstWordIds]);
+  }, [lineAnnotations, paragraphFirstWordIds, allWordIndex]);
 
   const themeColorsByLabel = useMemo<Map<string, string>>(() => {
     const map = new Map<string, string>();
@@ -315,18 +367,25 @@ export default function ExportTextView({
   }, [lineAnnotations]);
 
   // ── Group words by verse ──────────────────────────────────────────────
+  // Keyed by (chapter, verse) — a multi-chapter passage has e.g. both 1:1
+  // and 2:1, which must stay separate verses.
   const verseGroups = useMemo(() => {
     const map = new Map<number, Word[]>();
     for (const w of words) {
-      if (!map.has(w.verse)) map.set(w.verse, []);
-      map.get(w.verse)!.push(w);
+      const k = verseKey(w.chapter, w.verse);
+      if (!map.has(k)) map.set(k, []);
+      map.get(k)!.push(w);
     }
     return map;
   }, [words]);
 
-  const verseNums = useMemo(
+  const verseKeys = useMemo(
     () => [...verseGroups.keys()].sort((a, b) => a - b),
     [verseGroups]
+  );
+  const isMultiChapter = useMemo(
+    () => allWords.length > 0 && allWords[0].chapter !== allWords[allWords.length - 1].chapter,
+    [allWords]
   );
 
   // ── Translation text entries per verse ──────────────────────────────────
@@ -337,12 +396,13 @@ export default function ExportTextView({
     for (const t of availableTranslations) {
       const verses = translationVerseData[t.id] ?? [];
       for (const v of verses) {
-        if (!map.has(v.verse)) map.set(v.verse, []);
-        map.get(v.verse)!.push({ abbr: t.abbreviation, text: v.text, translationId: t.id, language: t.language });
+        const k = verseKey(isMultiChapter ? v.chapter : chapter, v.verse);
+        if (!map.has(k)) map.set(k, []);
+        map.get(k)!.push({ abbr: t.abbreviation, text: v.text, translationId: t.id, language: t.language });
       }
     }
     return map;
-  }, [availableTranslations, translationVerseData]);
+  }, [availableTranslations, translationVerseData, isMultiChapter, chapter]);
 
   const hasTranslation = availableTranslations.some(
     (t) => (translationVerseData[t.id]?.length ?? 0) > 0
@@ -414,27 +474,43 @@ export default function ExportTextView({
           onOpenNotation={noop}
         />
 
-        {verseNums.map((verseNum) => {
-          const verseWords = verseGroups.get(verseNum)!;
+        {verseKeys.map((vk, idx) => {
+          const verseWords = verseGroups.get(vk)!;
+          const verseNum = verseWords[0].verse;
+          const verseChapter = verseWords[0].chapter;
+          const isFirstOfChapter = idx === 0 || verseGroups.get(verseKeys[idx - 1])![0].chapter !== verseChapter;
           const allWordIds = words.map((w) => w.wordId);
           const firstWordIdx = allWordIds.indexOf(verseWords[0].wordId);
           const prevVerseLastWordId = firstWordIdx > 0 ? words[firstWordIdx - 1].wordId : null;
           const lastWordIdx = allWordIds.indexOf(verseWords[verseWords.length - 1].wordId);
           const nextVerseFirstWordId = lastWordIdx < words.length - 1 ? words[lastWordIdx + 1].wordId : null;
 
-          // Filter by verse only — translationFootnoteData is already keyed/fetched
-          // per chapter, so a redundant chapter check would silently drop footnotes
-          // whose stored chapter number doesn't exactly match the word's chapter
-          // (can happen with standalone-chapter USFM imports).
+          // In a single-chapter view, filter by verse only — translationFootnoteData
+          // is already fetched per chapter, so a redundant chapter check would
+          // silently drop footnotes whose stored chapter number doesn't exactly
+          // match the word's chapter (can happen with standalone-chapter USFM
+          // imports). A multi-chapter passage has to match the chapter too.
           const verseFootnotes = translationFootnoteData
             ? Object.values(translationFootnoteData).flat().filter(
-                (fn) => fn.verse === verseNum
+                (fn) => fn.verse === verseNum && (!isMultiChapter || fn.chapter === verseChapter)
               )
             : [];
 
           return (
+            <div key={vk}>
+            {isMultiChapter && isFirstOfChapter && (
+              <h2
+                className="text-xs font-semibold uppercase tracking-widest mb-3 pb-1 border-b"
+                style={{
+                  color: "var(--accent)",
+                  borderColor: "var(--border)",
+                  fontFamily: "Georgia, 'Times New Roman', serif",
+                }}
+              >
+                Chapter {verseChapter}
+              </h2>
+            )}
             <VerseDisplay
-              key={verseNum}
               verseNum={verseNum}
               words={verseWords}
               displayMode={displayMode}
@@ -452,7 +528,7 @@ export default function ExportTextView({
               selectedWordId={null}
               isHebrew={isHebrew}
               showTooltips={false}
-              translationTexts={translationVerseMap.get(verseNum) ?? []}
+              translationTexts={translationVerseMap.get(vk) ?? []}
               useLinguisticTerms={false}
               paragraphBreakIds={paragraphBreakIds}
               editingParagraphs={false}
@@ -468,7 +544,7 @@ export default function ExportTextView({
               activeCharId={null}
               speechRangeStartWordId={null}
               book={book}
-              chapter={chapter}
+              chapter={verseChapter}
               onSelectTranslationWord={noop}
               onToggleTranslationParagraphBreak={noop}
               onToggleTranslationHorizontalLine={noop}
@@ -505,6 +581,7 @@ export default function ExportTextView({
               poetryClosureCompleteStartIds={poetryClosureCompleteStartIds}
               similarityMarkByWord={similarityMarkByWord}
             />
+            </div>
           );
         })}
       </div>

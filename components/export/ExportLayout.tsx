@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useEffect, type ReactNode } from "react";
+import { useRef, useState, useEffect, useMemo, type ReactNode } from "react";
 import NotesExportMenu from "./NotesExportMenu";
 import ImageExportMenu, { type ImagePreset } from "./ImageExportMenu";
 import { rgbaCanvasToTiff } from "@/lib/export/tiff-encoder";
 import { useTranslation } from "@/lib/i18n/LocaleContext";
+import { ExportVerseRangeContext } from "./exportVerseRange";
+import { verseKey, type ExportVerseRef } from "@/lib/export/verseRange";
 
 // ── Export size ─────────────────────────────────────────────────────────────
 // L (13pt) has been intentionally excluded: its 1.5rem screen font creates
@@ -154,10 +156,41 @@ interface Props {
   };
   /** When provided, renders a print-only header with optional fields controlled by checkboxes. */
   printHeader?: ExportPrintHeader;
+  /** Every (chapter, verse) in the current view, in order. When given, the
+   *  toolbar offers a From/To verse picker; the whole view is the default. */
+  verses?: ExportVerseRef[];
+  /** Book name for the print-header title when a sub-range is picked. */
+  bookName?: string;
 }
 
-export default function ExportLayout({ children, revealHref, filename, backHref, noteContext, printHeader }: Props) {
+export default function ExportLayout({ children, revealHref, filename: baseFilename, backHref, noteContext, printHeader: basePrintHeader, verses = [], bookName }: Props) {
   const { t } = useTranslation();
+
+  // ── Verse range ──────────────────────────────────────────────────────────────
+  // Indices into `verses`; the default (first → last) exports the whole view.
+  const [fromIdx, setFromIdx] = useState(0);
+  const [toIdx, setToIdx] = useState(Math.max(0, verses.length - 1));
+  const lastIdx = Math.max(0, verses.length - 1);
+  const isSubRange = verses.length > 0 && (fromIdx > 0 || toIdx < lastIdx);
+  const multiChapter = verses.length > 0 && verses[0].chapter !== verses[lastIdx].chapter;
+  const verseLabel = (v: ExportVerseRef) => (multiChapter ? `${v.chapter}:${v.verse}` : `${v.verse}`);
+  const verseRange = useMemo(() => {
+    if (!isSubRange) return null;
+    const a = verses[fromIdx], b = verses[toIdx];
+    return { from: verseKey(a.chapter, a.verse), to: verseKey(b.chapter, b.verse) };
+  }, [isSubRange, verses, fromIdx, toIdx]);
+
+  // A picked sub-range gets its own title ("Genesis 1:3–5") and filename.
+  let printHeader = basePrintHeader;
+  let filename = baseFilename;
+  if (isSubRange) {
+    const a = verses[fromIdx], b = verses[toIdx];
+    const end = a.chapter === b.chapter ? (a.verse === b.verse ? "" : `–${b.verse}`) : `–${b.chapter}:${b.verse}`;
+    const ref = `${a.chapter}:${a.verse}${end}`;
+    if (printHeader) printHeader = { ...printHeader, title: bookName ? `${bookName} ${ref}` : `${printHeader.title} (${ref})` };
+    filename = `${baseFilename}_${ref.replace(/[:–]/g, (c) => (c === ":" ? "." : "-"))}`;
+  }
+
   const textRef = useRef<HTMLDivElement>(null);
   const [pdfStatus, setPdfStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [imgStatus, setImgStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
@@ -239,7 +272,7 @@ export default function ExportLayout({ children, revealHref, filename, backHref,
       cancelAnimationFrame(raf1);
       clearTimeout(timeout);
     };
-  }, [exportSize]);
+  }, [exportSize, verseRange]);
 
   async function handlePdf() {
     if (pdfStatus === "loading") return;
@@ -981,6 +1014,48 @@ export default function ExportLayout({ children, revealHref, filename, backHref,
             ))}
           </div>
 
+          {verses.length > 1 && (
+            <div className="flex items-center gap-1 text-xs" title={t("exportUi.versesTitle")}>
+              <span style={{ color: "var(--text-muted)" }}>{t("exportUi.verses")}</span>
+              <select
+                aria-label={t("exportUi.fromVerse")}
+                value={fromIdx}
+                onChange={(e) => {
+                  const i = Number(e.target.value);
+                  setFromIdx(i);
+                  if (toIdx < i) setToIdx(i);
+                }}
+                className="rounded border px-1 py-0.5 text-xs"
+                style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--foreground)" }}
+              >
+                {verses.map((v, i) => <option key={i} value={i}>{verseLabel(v)}</option>)}
+              </select>
+              <span style={{ color: "var(--text-muted)" }}>–</span>
+              <select
+                aria-label={t("exportUi.toVerse")}
+                value={toIdx}
+                onChange={(e) => {
+                  const i = Number(e.target.value);
+                  setToIdx(i);
+                  if (fromIdx > i) setFromIdx(i);
+                }}
+                className="rounded border px-1 py-0.5 text-xs"
+                style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--foreground)" }}
+              >
+                {verses.map((v, i) => <option key={i} value={i}>{verseLabel(v)}</option>)}
+              </select>
+              {isSubRange && (
+                <button
+                  onClick={() => { setFromIdx(0); setToIdx(lastIdx); }}
+                  title={t("exportUi.allVersesTitle")}
+                  className="px-1.5 py-0.5 rounded text-xs bg-stone-100 text-stone-600 hover:bg-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:hover:bg-stone-700"
+                >
+                  {t("exportUi.allVerses")}
+                </button>
+              )}
+            </div>
+          )}
+
           <span className="w-px h-4 rounded" style={{ backgroundColor: "var(--border)" }} aria-hidden="true" />
 
           <button
@@ -1108,7 +1183,9 @@ export default function ExportLayout({ children, revealHref, filename, backHref,
             ))}
           </div>
         )}
-        {children}
+        <ExportVerseRangeContext.Provider value={verseRange}>
+          {children}
+        </ExportVerseRangeContext.Provider>
       </div>
     </>
   );
