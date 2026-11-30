@@ -219,8 +219,8 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
     .map((t) => t.abbreviation);
 
   // Reproduce whatever interlinear sub-mode (if any) was active in the live
-  // view when the user clicked Export — see NavLinks.tsx/PassageExportLink.tsx.
-  const { displayMode, interlinearSubMode } = parseExportViewParams(sp);
+  // (or Color-mode filters) view when the user clicked Export — see NavLinks.tsx/PassageExportLink.tsx.
+  const { displayMode, interlinearSubMode, grammarFilter, colorRules } = parseExportViewParams(sp);
   const interlinearData = await getInterlinearExportData({
     osisBook, chapters: chapterRange, textSource, workspaceId,
     translationAbbrs: activeTranslationAbbrevs,
@@ -332,6 +332,8 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
           poetryNotations={poetryNotations}
           displayMode={displayMode}
           interlinearSubMode={interlinearSubMode}
+          grammarFilter={grammarFilter}
+          colorRules={colorRules}
           constituentLabelMap={interlinearData.constituentLabelMap}
           constituentGroupMap={interlinearData.constituentGroupMap}
           transliterationFormatMap={interlinearData.transliterationFormatMap}

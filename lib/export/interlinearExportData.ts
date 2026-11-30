@@ -1,4 +1,5 @@
 import type { DisplayMode, InterlinearSubMode } from "@/lib/morphology/types";
+export { parseExportViewParams } from "@/lib/export/exportViewParams";
 import {
   getChapterConstituentLabels,
   getChapterTransliterationFormats,
@@ -26,39 +27,6 @@ const EMPTY: InterlinearExportData = {
   datasetLabelColors: new Map(),
   datasetDirection: "ltr",
 };
-
-/**
- * Parses the `mode`/`sub` export query params (written by NavLinks /
- * PassageExportLink from the same localStorage keys ChapterDisplay persists
- * the live view's displayMode/interlinearSubMode under) back into typed
- * values. Falls back to Clean/Lemma for anything missing or malformed.
- */
-export function parseExportViewParams(sp: {
-  mode?: string | string[];
-  sub?: string | string[];
-}): { displayMode: DisplayMode; interlinearSubMode: InterlinearSubMode } {
-  // Only "interlinear" is reproduced in export — "color" mode's POS color
-  // rules are a separate, unrelated settings concern (not requested here),
-  // so a "color" live view still exports as plain Clean text.
-  const modeRaw = Array.isArray(sp.mode) ? sp.mode[0] : sp.mode;
-  const displayMode: DisplayMode = modeRaw === "interlinear" ? "interlinear" : "clean";
-
-  let interlinearSubMode: InterlinearSubMode = "lemma";
-  const subRaw = Array.isArray(sp.sub) ? sp.sub[0] : sp.sub;
-  if (subRaw) {
-    try {
-      const parsed = JSON.parse(subRaw);
-      if (
-        parsed === "lemma" || parsed === "strongs" || parsed === "morph" ||
-        parsed === "transliteration" || parsed === "constituent" ||
-        (parsed && typeof parsed === "object" && parsed.type === "dataset" && typeof parsed.id === "number")
-      ) {
-        interlinearSubMode = parsed;
-      }
-    } catch { /* malformed param — fall back to lemma */ }
-  }
-  return { displayMode, interlinearSubMode };
-}
 
 /**
  * Fetches whatever interlinear-mode data (constituent labels, transliteration

@@ -6,7 +6,9 @@ import type {
   WordTag, WordTagRef, WordArrow, LineAnnotation, RstRelation, RstCustomType, LineGroup,
   TranslationFootnote, PoetryNotation,
 } from "@/lib/db/schema";
-import type { TranslationTextEntry, DisplayMode, InterlinearSubMode } from "@/lib/morphology/types";
+import type { TranslationTextEntry, DisplayMode, InterlinearSubMode, GrammarFilterState } from "@/lib/morphology/types";
+import type { ColorRule } from "@/lib/morphology/colorRules";
+import { DEFAULT_GRAMMAR_FILTER } from "@/lib/export/exportViewParams";
 import type { Translation, TranslationVerse } from "@/lib/db/schema";
 import VerseDisplay from "@/components/text/VerseDisplay";
 import WordArrowOverlay from "@/components/text/WordArrowOverlay";
@@ -67,6 +69,10 @@ interface Props {
   datasetGroupMap?: Map<string, string>;
   datasetLabelColors?: Map<string, string>;
   datasetDirection?: "ltr" | "rtl";
+  // Color mode — the live view's grammar filter (which POS colors are on) and
+  // custom color rules, so filter highlights carry into the export.
+  grammarFilter?: GrammarFilterState;
+  colorRules?: ColorRule[];
 }
 
 export default function ExportTextView({
@@ -100,6 +106,8 @@ export default function ExportTextView({
   datasetGroupMap = new Map(),
   datasetLabelColors = new Map(),
   datasetDirection = "ltr",
+  grammarFilter = DEFAULT_GRAMMAR_FILTER,
+  colorRules = [],
 }: Props) {
   // ── Refs for overlay positioning ─────────────────────────────────────────
   // outerRef: non-clipping wrapper — WordArrowOverlay SVG positions relative to this
@@ -438,12 +446,8 @@ export default function ExportTextView({
               datasetGroupMap={datasetGroupMap}
               datasetLabelColors={datasetLabelColors}
               datasetDirection={datasetDirection}
-              grammarFilter={{
-                noun: true, verb: true, adjective: true, adverb: true,
-                preposition: true, conjunction: true, pronoun: true,
-                particle: true, article: true, interjection: true,
-              }}
-              colorRules={[]}
+              grammarFilter={grammarFilter}
+              colorRules={colorRules}
               onSelectWord={noopWord}
               selectedWordId={null}
               isHebrew={isHebrew}

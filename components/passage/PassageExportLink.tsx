@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { appendExportViewParams } from "@/lib/export/exportViewParams";
 import { useState, useEffect } from "react";
 
 interface Props {
@@ -17,17 +18,9 @@ export default function PassageExportLink({ passageId }: Props) {
       const params = new URLSearchParams();
       if (abbrs.length > 0) params.set("t", abbrs.join(","));
 
-      // Carry over the currently displayed interlinear mode, same as NavLinks'
-      // export link, so the exported PDF shows the same labels on screen.
-      const displayModeRaw = localStorage.getItem("structura:displayMode");
-      if (displayModeRaw) {
-        const displayMode = JSON.parse(displayModeRaw);
-        if (displayMode === "interlinear") {
-          params.set("mode", "interlinear");
-          const subModeRaw = localStorage.getItem("structura:interlinearSubMode");
-          if (subModeRaw) params.set("sub", subModeRaw);
-        }
-      }
+      // Carry over the live display mode (Interlinear sub-mode, or Color-mode
+      // filters and rules) so the export shows what is on screen.
+      appendExportViewParams(params);
 
       const qs = params.toString();
       return qs ? `${base}?${qs}` : base;

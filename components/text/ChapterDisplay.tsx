@@ -38,6 +38,7 @@ import RstTypeManager from "@/components/controls/RstTypeManager";
 import LineGroupColorPanel from "@/components/controls/LineGroupColorPanel";
 import ToolbarCustomizer, { DEFAULT_TOOLBAR_VIS, type ToolbarVisibility } from "@/components/controls/ToolbarCustomizer";
 import type { ColorRule } from "@/lib/morphology/colorRules";
+import { GRAMMAR_FILTER_KEY, COLOR_RULES_KEY, sanitizeGrammarFilter, sanitizeColorRules } from "@/lib/export/exportViewParams";
 import { RELATIONSHIP_TYPES, localizeRstType } from "@/lib/morphology/clauseRelationships";
 import type { RstTypeEntry } from "@/lib/morphology/clauseRelationships";
 import type { RstCustomType } from "@/lib/db/schema";
@@ -1856,6 +1857,10 @@ export default function ChapterDisplay({
   useEffect(() => {
     setDisplayMode(readLocal<DisplayMode>("structura:displayMode", "clean"));
     setInterlinearSubMode(readLocal<InterlinearSubMode>("structura:interlinearSubMode", "lemma"));
+    // Color-mode filters persist so the export link (appendExportViewParams)
+    // can reproduce the on-screen highlights.
+    setGrammarFilter(sanitizeGrammarFilter(readLocal<unknown>(GRAMMAR_FILTER_KEY, null)));
+    setColorRules(sanitizeColorRules(readLocal<unknown>(COLOR_RULES_KEY, [])));
     const storedAbbrs = readLocal<string[]>("structura:activeTranslations", []);
     if (storedAbbrs.length > 0) {
       setActiveTranslationAbbrs(new Set(storedAbbrs));
@@ -1936,6 +1941,8 @@ export default function ChapterDisplay({
   // Persist sticky settings whenever they change
   useEffect(() => { writeLocal("structura:displayMode", displayMode); }, [displayMode]);
   useEffect(() => { writeLocal("structura:interlinearSubMode", interlinearSubMode); }, [interlinearSubMode]);
+  useEffect(() => { writeLocal(GRAMMAR_FILTER_KEY, grammarFilter); }, [grammarFilter]);
+  useEffect(() => { writeLocal(COLOR_RULES_KEY, colorRules); }, [colorRules]);
   useEffect(() => { writeLocal("structura:showVowels", showVowels); }, [showVowels]);
   useEffect(() => { writeLocal("structura:showCantillation", showCantillation); }, [showCantillation]);
   useEffect(() => { writeLocal("structura:showSyllableStress", showSyllableStress); }, [showSyllableStress]);
