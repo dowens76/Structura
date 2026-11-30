@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getChapterWords } from "@/lib/db/queries";
 import type { TextSource } from "@/lib/morphology/types";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
 const VALID_SOURCES = new Set<TextSource>(["OSHB", "SBLGNT", "STEPBIBLE_LXX"]);
 
 // GET /api/passage-preview?book=Heb&chapter=5&verse=4&source=SBLGNT
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const book = searchParams.get("book");
   const chapter = parseInt(searchParams.get("chapter") ?? "", 10);
@@ -22,3 +23,5 @@ export async function GET(request: NextRequest) {
   const words = chapterWords.filter((w) => w.verse === verse);
   return NextResponse.json({ words });
 }
+
+export const GET = withContentGuard(handleGET);

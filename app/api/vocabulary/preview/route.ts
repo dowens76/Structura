@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveVocabularyList, type VocabScopeParams } from "@/lib/vocabulary/resolve";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +8,7 @@ const VALID_TEXT_SOURCES = new Set(["OSHB", "SBLGNT", "STEPBIBLE_LXX"]);
 
 // POST body: VocabScopeParams (see lib/vocabulary/resolve.ts)
 // Returns: { words: VocabWord[], count: number }
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   let body: Partial<VocabScopeParams>;
   try {
     body = await request.json();
@@ -40,3 +41,5 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({ words, count: words.length });
 }
+
+export const POST = withContentGuard(handlePOST);

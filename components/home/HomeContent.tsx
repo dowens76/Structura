@@ -109,9 +109,13 @@ interface HomeContentProps {
   translationOnly?: boolean;
   ultBooks?: string[];
   vcbBooks?: string[];
+  /** A translation is installed but neither the Hebrew OT nor the Greek NT, so it has no books to open. */
+  translationNeedsSource?: boolean;
+  /** Texts are downloadable content packs (packaged app), not dev imports. */
+  canInstallTexts?: boolean;
 }
 
-export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnly = false, ultBooks = [], vcbBooks = [] }: HomeContentProps) {
+export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnly = false, ultBooks = [], vcbBooks = [], canInstallTexts = false, translationNeedsSource = false }: HomeContentProps) {
   const { t, bookName, locale } = useTranslation();
   const hasData = otBooks.length + ntBooks.length + lxxBooks.length > 0;
   const [hiddenSources, setHiddenSources] = useState<string[]>([]);
@@ -204,7 +208,7 @@ export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnl
               {t("home.bookGroupings")}
             </Link>
             <Link
-              href="/translations"
+              href="/content"
               className="text-xs px-3 py-1.5 rounded border font-medium transition-colors"
               style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)", color: "var(--foreground)" }}
             >
@@ -276,6 +280,17 @@ export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnl
           </div>
         </header>
 
+        {translationNeedsSource && (
+          <div className="mb-8 text-sm rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 p-3 flex items-center justify-between gap-3 flex-wrap">
+            <span>{t("home.translationNeedsSource")}</span>
+            {canInstallTexts && (
+              <Link href="/content" className="text-sm font-medium hover:underline" style={{ color: "var(--accent)" }}>
+                {t("content.title")}
+              </Link>
+            )}
+          </div>
+        )}
+
         {translationOnly && translationBooks.length > 0 ? (
           <TranslationBookGrid books={translationBooks} title={translationLabel} bookName={bookName} />
         ) : hasData ? (
@@ -288,10 +303,25 @@ export default function HomeContent({ otBooks, ntBooks, lxxBooks, translationOnl
           <div className="text-center py-20" style={{ color: "var(--text-muted)" }}>
             <div className="text-6xl mb-4">📖</div>
             <h2 className="text-xl font-semibold mb-2">{t("home.noTexts")}</h2>
-            <p className="text-sm mb-6">{t("home.runImport")}</p>
-            <pre className="inline-block text-left text-xs px-4 py-3 rounded-lg" style={{ backgroundColor: "var(--surface-muted)" }}>
-              npm run import:oshb{"\n"}npm run import:morphgnt{"\n"}npm run import:lxx
-            </pre>
+            {canInstallTexts ? (
+              <>
+                <p className="text-sm mb-6">{t("home.installTexts")}</p>
+                <Link
+                  href="/content"
+                  className="inline-block text-sm px-4 py-2 rounded-lg font-medium"
+                  style={{ backgroundColor: "var(--accent)", color: "white" }}
+                >
+                  {t("content.title")}
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="text-sm mb-6">{t("home.runImport")}</p>
+                <pre className="inline-block text-left text-xs px-4 py-3 rounded-lg" style={{ backgroundColor: "var(--surface-muted)" }}>
+                  npm run import:oshb{"\n"}npm run import:morphgnt{"\n"}npm run import:lxx
+                </pre>
+              </>
+            )}
           </div>
         )}
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBookSceneBreaks } from "@/lib/db/queries";
 import { getActiveWorkspaceId } from "@/lib/workspace";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +10,7 @@ export const dynamic = "force-dynamic";
  * Returns all section breaks for the given book + source combination.
  * Used by the Outline pane to load a continuation book's headings.
  */
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
   const { searchParams } = new URL(request.url);
   const book   = searchParams.get("book");
@@ -22,3 +23,5 @@ export async function GET(request: NextRequest) {
   const breaks = await getBookSceneBreaks(book, source, workspaceId);
   return NextResponse.json({ breaks });
 }
+
+export const GET = withContentGuard(handleGET);

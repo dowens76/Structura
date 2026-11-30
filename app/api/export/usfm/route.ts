@@ -10,6 +10,7 @@ import { paragraphBreaks, lineIndents, sceneBreaks, translations, translationHea
 import { and, eq, like } from "drizzle-orm";
 import { exportToUsfm } from "@/lib/utils/usfm-exporter";
 import type { UsfmExportData } from "@/lib/utils/usfm-exporter";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
  * GET /api/export/usfm?translationId=N&book=Gen
  * Returns a USFM file download for the given translation + book.
  */
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const translationId = parseInt(searchParams.get("translationId") ?? "0", 10);
   const book          = searchParams.get("book") ?? "";
@@ -131,3 +132,5 @@ export async function GET(req: NextRequest) {
     },
   });
 }
+
+export const GET = withContentGuard(handleGET);

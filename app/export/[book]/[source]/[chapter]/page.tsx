@@ -38,6 +38,8 @@ import { getActiveVersionId } from "@/lib/versions/activeVersion";
 import { tiptapToHtml } from "@/lib/utils/tiptap-text";
 import { parseExportViewParams, getInterlinearExportData } from "@/lib/export/interlinearExportData";
 import { T, BookName } from "@/components/ui/Localized";
+import ContentNotInstalled from "@/components/content/ContentNotInstalled";
+import { missingPackForSource } from "@/lib/content/availability";
 
 interface PageProps {
   params: Promise<{ book: string; source: string; chapter: string }>;
@@ -53,6 +55,9 @@ export default async function ExportChapterPage({ params, searchParams }: PagePr
 
   const osisBook   = decodeURIComponent(book);
   const textSource = source as TextSource;
+  // The text may have been removed (Manage Content) or not downloaded yet.
+  const missingPack = missingPackForSource(textSource);
+  if (missingPack) return <ContentNotInstalled packId={missingPack} />;
   const workspaceId = await getActiveWorkspaceId();
 
   let words;

@@ -499,7 +499,7 @@ export default function ImportForm({ books, existingTranslations }: ImportFormPr
             <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
               Psalm superscription numbering follows this translation&apos;s versification
               scheme, set on the{" "}
-              <Link href="/translations" className="underline hover:text-stone-700 dark:hover:text-stone-300">
+              <Link href="/content" className="underline hover:text-stone-700 dark:hover:text-stone-300">
                 {t("import2.manageTranslations")}
               </Link>{" "}
               page.
@@ -620,7 +620,7 @@ export default function ImportForm({ books, existingTranslations }: ImportFormPr
             <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
               Psalm superscription numbering follows this translation&apos;s versification
               scheme, set on the{" "}
-              <Link href="/translations" className="underline hover:text-stone-700 dark:hover:text-stone-300">
+              <Link href="/content" className="underline hover:text-stone-700 dark:hover:text-stone-300">
                 {t("import2.manageTranslations")}
               </Link>{" "}
               page.

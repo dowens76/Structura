@@ -1,7 +1,6 @@
-import TranslationsPanel from "./TranslationsPanel";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Manage Translations — Structura" };
-
+// Translations are managed on the Manage Content page now.
 export default function TranslationsPage() {
-  return <TranslationsPanel />;
+  redirect("/content");
 }

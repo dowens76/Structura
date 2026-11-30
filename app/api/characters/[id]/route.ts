@@ -5,11 +5,12 @@ import {
 } from "@/lib/db/queries";
 import { getActiveWorkspaceId } from "@/lib/workspace";
 import { filterRefsToView, type ViewLocus } from "@/lib/utils/viewLoci";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
 // PATCH /api/characters/:id  body: { name, color, lemmas?, prevLemmas?, corpusType?, corpusGroupingId?, corpusChapter?, corpusPassageId?, corpusBooks?, textSource?, currentChapter?, book? }
-export async function PATCH(
+async function handlePATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -63,7 +64,7 @@ export async function PATCH(
 }
 
 // DELETE /api/characters/:id
-export async function DELETE(
+async function handleDELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -75,3 +76,6 @@ export async function DELETE(
   await deleteCharacter(numId);
   return NextResponse.json({ ok: true });
 }
+
+export const PATCH = withContentGuard(handlePATCH);
+export const DELETE = withContentGuard(handleDELETE);

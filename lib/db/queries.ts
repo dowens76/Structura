@@ -77,7 +77,7 @@ export async function getBooksWithWords(textSource: string): Promise<Book[]> {
     const bookIdRows = await lxxDb.selectDistinct({ bookId: words.bookId }).from(words);
     const ids = bookIdRows.map((r) => r.bookId);
     if (ids.length === 0) return [];
-    return getOshbDb().select().from(books).where(inArray(books.id, ids)).orderBy(asc(books.bookNumber));
+    return sourceDb.select().from(books).where(inArray(books.id, ids)).orderBy(asc(books.bookNumber));
   }
   const { db: srcDb, lookups } = getDbAndLookups(textSource);
   const tsId = lookups.textSourceByValue[textSource];

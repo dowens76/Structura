@@ -3,6 +3,7 @@ import { eq, and, like, or, asc, sql, SQL } from "drizzle-orm";
 import { getOshbDb, getSblgntDb, getLxxDb, oshbLookups, sblgntLookups, lxxLookups, normalizeGreekLemma } from "@/lib/db";
 import type { LookupById, LookupMaps } from "@/lib/db";
 import { words, books } from "@/lib/db/source-schema";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -208,7 +209,7 @@ async function queryOneSource(
   }));
 }
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
 
   const q = sp.get("q")?.trim() ?? "";
@@ -294,3 +295,5 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({ results: finalResults, total, truncated });
 }
+
+export const GET = withContentGuard(handleGET);

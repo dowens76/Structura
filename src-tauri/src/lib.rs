@@ -292,6 +292,38 @@ fn ensure_user_db(app: &AppHandle) -> Result<PathBuf, String> {
 
 // ── Spawn Next.js sidecar ─────────────────────────────────────────────────────
 
+/// When running from an MSIX package, the package's private LocalCache folder
+/// (`%LOCALAPPDATA%\Packages\<family name>\LocalCache`), which Windows deletes
+/// on uninstall. `None` when not packaged (the .exe install) or off Windows.
+#[cfg(target_os = "windows")]
+fn msix_local_cache_dir() -> Option<PathBuf> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentPackageFamilyName(length: *mut u32, name: *mut u16) -> i32;
+    }
+    // PACKAGE_FAMILY_NAME_MAX_LENGTH is 64; leave room for the terminator.
+    let mut buf = [0u16; 128];
+    let mut len = buf.len() as u32;
+    // Returns APPMODEL_ERROR_NO_PACKAGE (15700) when not packaged.
+    let rc = unsafe { GetCurrentPackageFamilyName(&mut len, buf.as_mut_ptr()) };
+    if rc != 0 || len == 0 {
+        return None;
+    }
+    let family = String::from_utf16_lossy(&buf[..(len as usize - 1).min(buf.len())]);
+    let local_app_data = std::env::var_os("LOCALAPPDATA")?;
+    Some(
+        PathBuf::from(local_app_data)
+            .join("Packages")
+            .join(family)
+            .join("LocalCache"),
+    )
+}
+
+#[cfg(not(target_os = "windows"))]
+fn msix_local_cache_dir() -> Option<PathBuf> {
+    None
+}
+
 fn spawn_server(app: &AppHandle, port: u16) -> Result<CommandChild, String> {
     let resource_dir = app
         .path()
@@ -311,22 +343,42 @@ fn spawn_server(app: &AppHandle, port: u16) -> Result<CommandChild, String> {
         resource_dir.join("server")
     };
 
-    // In dev mode, use the project root's data/ directory to avoid
+    // Texts and lexica are content packs, downloaded on demand (Manage
+    // Content) rather than bundled. In release they live in the machine-local
+    // app data folder: local, not roaming, because on Windows app_data_dir is
+    // the roaming profile, the wrong place for up to ~300 MB. Under MSIX they
+    // go in the package's own LocalCache folder, named explicitly rather than
+    // relying on AppData write virtualization, which writes to the real
+    // %LOCALAPPDATA%\com.structura.app when that folder already exists (e.g.
+    // left by the .exe installer) and so leaves the content behind on
+    // uninstall. LocalCache survives Store updates and is removed on
+    // uninstall. App updates never touch it, so a removed text stays removed.
+    //
+    // In dev mode, read the project's data/ folder instead (through
+    // STRUCTURA_RESOURCES_DIR, which leaves it read-only to the app) to avoid
     // triggering Tauri's file watcher with SQLite WAL changes in src-tauri/.
-    // In release, databases live in the app bundle's resource dir.
-    let databases_dir = if cfg!(debug_assertions) {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .map(|p| p.join("data"))
-            .unwrap_or_else(|| resource_dir.join("databases"))
+    let dev_data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.join("data"));
+    let content_dir = if cfg!(debug_assertions) {
+        None
     } else {
-        resource_dir.join("databases")
+        let base = match msix_local_cache_dir() {
+            Some(dir) => dir,
+            None => app
+                .path()
+                .app_local_data_dir()
+                .map_err(|e| format!("Failed to resolve app local data dir: {e}"))?,
+        };
+        let dir = base.join("content");
+        std::fs::create_dir_all(&dir)
+            .map_err(|e| format!("Failed to create content dir: {e}"))?;
+        Some(dir)
     };
 
-    // The built-in Synoptic View seed JSON is bundled at resources/seed
-    // (a sibling of resources/databases — see tauri.conf.json's resources
-    // map), NOT inside databases_dir. Debug mode mirrors this: the project's
-    // data/seed directory sits alongside data/ itself.
+    // The built-in Synoptic View seed JSON is bundled at resources/seed (see
+    // tauri.conf.json's resources map). Debug mode reads the project's
+    // data/seed directory.
     let seed_dir = if cfg!(debug_assertions) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
@@ -338,11 +390,15 @@ fn spawn_server(app: &AppHandle, port: u16) -> Result<CommandChild, String> {
 
     log::info!("Spawning Next.js server on port {port}");
     log::info!("  server_dir:    {}", server_dir.display());
-    log::info!("  databases_dir: {}", databases_dir.display());
+    match (&content_dir, &dev_data_dir) {
+        (Some(dir), _) => log::info!("  content_dir:   {}", dir.display()),
+        (None, Some(dir)) => log::info!("  dev data_dir:  {}", dir.display()),
+        (None, None) => log::warn!("  no content dir resolved"),
+    }
     log::info!("  seed_dir:      {}", seed_dir.display());
     log::info!("  app_data_dir:  {}", app_data_dir.display());
 
-    let sidecar = app
+    let mut sidecar = app
         .shell()
         .sidecar("node")
         .map_err(|e| format!("Failed to create node sidecar: {e}"))?
@@ -350,8 +406,13 @@ fn spawn_server(app: &AppHandle, port: u16) -> Result<CommandChild, String> {
         .current_dir(&server_dir)
         .env("PORT", port.to_string())
         .env("HOSTNAME", "127.0.0.1")
-        .env("NODE_ENV", "production")
-        .env("STRUCTURA_RESOURCES_DIR", databases_dir.to_string_lossy().to_string())
+        .env("NODE_ENV", "production");
+    if let Some(dir) = &content_dir {
+        sidecar = sidecar.env("STRUCTURA_CONTENT_DIR", dir.to_string_lossy().to_string());
+    } else if let Some(dir) = &dev_data_dir {
+        sidecar = sidecar.env("STRUCTURA_RESOURCES_DIR", dir.to_string_lossy().to_string());
+    }
+    let sidecar = sidecar
         .env("STRUCTURA_SEED_DIR", seed_dir.to_string_lossy().to_string())
         .env("STRUCTURA_USER_DATA_DIR", app_data_dir.to_string_lossy().to_string())
         // Disable Next.js telemetry — prevents writes to ~/.next/telemetry on startup.

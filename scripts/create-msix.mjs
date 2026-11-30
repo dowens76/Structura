@@ -58,7 +58,14 @@ const tauriConf = JSON.parse(
   readFileSync(path.join(ROOT, "src-tauri", "tauri.conf.json"), "utf8")
 );
 const appVersion = tauriConf.version; // e.g. "0.8.2"
-const msixVersion = appVersion + ".0"; // Store requires 4-part version
+// The Store requires a 4-part version whose last part is 0. Test builds can
+// set MSIX_REVISION (e.g. the CI run number) so each one installs as an
+// upgrade over the last instead of colliding with the same version.
+const msixRevision = Number(process.env.MSIX_REVISION || 0);
+if (!Number.isInteger(msixRevision) || msixRevision < 0 || msixRevision > 65535) {
+  throw new Error(`MSIX_REVISION must be an integer 0–65535, got "${process.env.MSIX_REVISION}"`);
+}
+const msixVersion = `${appVersion}.${msixRevision}`;
 
 // ── Package identity ──────────────────────────────────────────────────────────
 const identityName = process.env.MSIX_IDENTITY_NAME || "DanielOwens.Structura";
@@ -132,7 +139,7 @@ if (existsSync(nodeSidecarSrc)) {
 // Tauri's bundle.resources maps source paths (relative to src-tauri/) to
 // destination paths (relative to resource_dir, which on Windows is the exe dir).
 // We must replicate that mapping exactly so the app finds files at the same
-// paths it expects at runtime (e.g. resource_dir/"server", resource_dir/"databases").
+// paths it expects at runtime (e.g. resource_dir/"server", resource_dir/"seed").
 const bundleResources = tauriConf.bundle?.resources ?? {};
 for (const [src, dst] of Object.entries(bundleResources)) {
   const srcAbs = path.join(ROOT, "src-tauri", src);

@@ -12,6 +12,7 @@ import { books } from "@/lib/db/source-schema";
 import { getActiveWorkspaceId } from "@/lib/workspace";
 import { csvField } from "@/lib/utils/csv";
 import { resolveOccurrenceRefs, type RawOccurrenceRef } from "@/lib/db/concept-occurrences";
+import { withContentGuard } from "@/lib/content/guard";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
 // Returns all word-tag groups and character groups for the picker UI, plus
 // available translations and book list.
 
-export async function GET() {
+async function handleGET() {
   const workspaceId = await getActiveWorkspaceId();
 
   const [allTags, allChars, allTranslations, allBooks] = await Promise.all([
@@ -85,7 +86,7 @@ export async function GET() {
 // Body: { name: string; type: "wordTag" | "character"; bookFilter?: string[] }
 // Returns: text/csv
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   const workspaceId = await getActiveWorkspaceId();
 
   let body: { name?: string; type?: string; bookFilter?: string[] };
@@ -175,3 +176,6 @@ export async function POST(request: NextRequest) {
     },
   });
 }
+
+export const GET = withContentGuard(handleGET);
+export const POST = withContentGuard(handlePOST);
