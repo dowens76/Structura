@@ -5546,13 +5546,13 @@ export default function ChapterDisplay({
   const NON_ANNOTATION = ["paragraph", "scenes", "annotations", "indents", "rst", "lineGroups", "poetry"] as const;
   const COMPAT: Record<string, string[]> = {
     paragraph:   ["indents"],
-    indents:     ["paragraph", "speech", "rst", "lineGroups"],
+    indents:     ["paragraph", "speech", "rst", "lineGroups", "tc"],
     bold:        ["italic", "underline", "textColor"],
     italic:      ["bold", "underline", "textColor"],
     underline:   ["bold", "italic", "textColor"],
     textColor:   ["bold", "italic", "underline"],
     speech:      ["rst", "indents", "scenes", "annotations"],
-    rst:         ["speech", "indents"],
+    rst:         ["speech", "indents", "tc"],
     lineGroups:  ["indents"],
     arrows:      [...NON_ANNOTATION],
     scenes:      [],
@@ -5561,6 +5561,9 @@ export default function ChapterDisplay({
     refs:        ["annotations", "indents", "rst"],
     wordTags:    ["indents", "rst"],
     wordCompare: [],
+    // Text-critical marking claims word clicks, like refs/speech/wordTags, so
+    // it can't share the text with another click-to-mark tool.
+    tc:          ["indents", "rst"],
   };
   function deactivateIncompatible(mode: string) {
     const keep = new Set([mode, ...(COMPAT[mode] ?? [])]);
@@ -5583,6 +5586,7 @@ export default function ChapterDisplay({
     if (!keep.has("textColor"))   setEditingTextColor(false);
     if (!keep.has("footnotes"))   { setEditingFootnotes(false); setFnAnchorMoveId(null); }
     if (!keep.has("wordCompare")) { setEditingWordCompare(false); setWordCompareRangeStart(null); }
+    if (!keep.has("tc"))          setEditingTc(false);
   }
 
   // ── Passage range control logic (only meaningful when isPassageMode) ─────
@@ -6645,7 +6649,7 @@ export default function ChapterDisplay({
               {toolbarVis.tc && (
                 <>
                   <button
-                    onClick={() => setEditingTc((v) => !v)}
+                    onClick={() => { if (!editingTc) deactivateIncompatible("tc"); setEditingTc((v) => !v); }}
                     data-tip={editingTc ? t("toolbar2.titleTcOn") : t("toolbar2.titleTcOff")}
                     className={[
                       "px-3 py-1.5 rounded text-[13px] font-bold transition-colors",
