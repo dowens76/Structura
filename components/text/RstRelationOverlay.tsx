@@ -222,20 +222,36 @@ function layoutTree(
   hasTranslationProp: boolean,
 ): { nodes: LayoutNode[]; links: LayoutLink[] } {
   const treeRoot = buildRstTree(relations, paragraphFirstWordIds);
+  // Unlinked mode has its own translation tree; linked mode mirrors the source.
+  const treeRootTrans = tvRelations
+    ? buildRstTree(tvRelations, paragraphFirstWordIds)
+    : treeRoot;
 
-  // ── Pre-compute leaf Y values (shared between source + trans passes) ────────
-  const hierForLeaves = hierarchy(treeRoot, n => n.children);
+  // ── Pre-compute leaf Y values ───────────────────────────────────────────────
+  // Each side takes its leaves from its OWN tree. Translation leaves used to be
+  // read from the source tree, so a translation-only relation (a chapter with no
+  // source arrows, or a translation segment the source tree doesn't use) got no
+  // position and was never drawn.
   const yMapSource   = new Map<string, number>();
   const yMapTrans    = new Map<string, number>();
+  const leafY = (id: string) => {
+    const pos = posMap.get(id);
+    return pos ? pos.top + (pos.bottom - pos.top) / 2 : undefined;
+  };
 
-  for (const hNode of hierForLeaves.leaves()) {
+  const hierSource = hierarchy(treeRoot, n => n.children);
+  const hierTrans  = treeRootTrans === treeRoot ? hierSource : hierarchy(treeRootTrans, n => n.children);
+  for (const hNode of hierSource.leaves()) {
     const d = hNode.data;
     if (d.type !== "segment") continue;
-    const pos = posMap.get(d.id);
-    if (!pos) continue;
-    const cy = pos.top + (pos.bottom - pos.top) / 2;
-    yMapSource.set(d.id, cy);
-    if (pos.transLeftX !== undefined) yMapTrans.set(d.id, cy);
+    const cy = leafY(d.id);
+    if (cy !== undefined) yMapSource.set(d.id, cy);
+  }
+  for (const hNode of hierTrans.leaves()) {
+    const d = hNode.data;
+    if (d.type !== "segment") continue;
+    const cy = leafY(d.id);
+    if (cy !== undefined && posMap.get(d.id)?.transLeftX !== undefined) yMapTrans.set(d.id, cy);
   }
   // ── Reference x values ──────────────────────────────────────────────────────
   let refLeftX = Infinity;
@@ -277,7 +293,8 @@ function layoutTree(
   const hasLabelBound = use3Col && isHebrew && isFinite(hebrewLabelBound);
 
   // Pre-compute max hierarchy depth.
-  const maxDepth = hierForLeaves.height; // 0 if only root; typically 2–4
+  const maxDepth      = hierSource.height; // 0 if only root; typically 2–4
+  const maxDepthTrans = hierTrans.height;
 
   // ── x-position formulas ─────────────────────────────────────────────────────
   //
@@ -304,7 +321,7 @@ function layoutTree(
       : (d: number) => (refLeftX - LEAF_MARGIN) - (maxDepth - d) * LEVEL_WIDTH;
 
   const transXFn = (d: number) =>
-    (refTransLeftX - LEAF_MARGIN) - (maxDepth - d) * LEVEL_WIDTH;
+    (refTransLeftX - LEAF_MARGIN) - (maxDepthTrans - d) * LEVEL_WIDTH;
 
   // ── Build source tree ────────────────────────────────────────────────────────
   const src = flattenHierarchy(treeRoot, yMapSource, srcXFn, false);
@@ -366,8 +383,6 @@ function layoutTree(
   // otherwise the translation column mirrors the source tree exactly.
   let trans: { nodes: LayoutNode[]; links: LayoutLink[] } = { nodes: [], links: [] };
   if (hasTransMeasured && yMapTrans.size > 0) {
-    const tvRels = tvRelations ?? relations;
-    const treeRootTrans = buildRstTree(tvRels, paragraphFirstWordIds);
     trans = flattenHierarchy(treeRootTrans, yMapTrans, transXFn, true);
     for (const node of trans.nodes) {
       if (node.type === "segment") {
