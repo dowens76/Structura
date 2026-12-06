@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import type { Word, CharacterRef, Character, SpeechSection, WordTag, WordTagRef, LineAnnotation, PoetryNotation, TranslationFootnote } from "@/lib/db/schema";
 import { POETRY_COLORS } from "@/lib/poetry/constants";
 import { renderClickableGraphemes, renderGraphemesWithSimilarityHighlight } from "@/lib/poetry/graphemeRender";
@@ -754,6 +754,59 @@ function AnnotBadge({
     return () => document.removeEventListener("mousedown", onDown);
   }, [isEditing, isStart]);
 
+  // ── Overflow spacer for multi-segment descriptions ───────────────────────
+  // A multi-segment annotation's description is positioned absolutely (see
+  // the render below) so it can flow down over its own continuation bands
+  // without inflating the first row. When the text is longer than the whole
+  // band, it would spill onto the next annotation's label. To prevent that,
+  // the start instance measures how far the description extends past the
+  // band's last segment and raises that continuation block's min-height
+  // (data-annot-end) so its row grows just enough. The min-height is cleared
+  // before measuring so the result is stable (no feedback loop); React never
+  // manages minHeight on that element, so the inline value survives renders.
+  const badgeOuterRef = useRef<HTMLDivElement>(null);
+  const floatingDescRef = useRef<HTMLDivElement>(null);
+  const hasFloatingDesc = isStart && !isEnd && !isEditing && !!annotation.description;
+  useLayoutEffect(() => {
+    if (!isStart || isEnd) return;
+    const findEndBlock = (): HTMLElement | null => {
+      const badge = badgeOuterRef.current;
+      if (!badge) return null;
+      const b = badge.getBoundingClientRect();
+      let best: HTMLElement | null = null;
+      let bestTop = Infinity;
+      document.querySelectorAll<HTMLElement>(`[data-annot-end="${annotation.id}"]`).forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (Math.abs(r.left - b.left) > 2 || r.top < b.top) return;
+        if (r.top < bestTop) { bestTop = r.top; best = el; }
+      });
+      return best;
+    };
+    const update = () => {
+      const desc = floatingDescRef.current;
+      const endEl = findEndBlock();
+      if (!endEl) return;
+      endEl.style.minHeight = "";
+      if (!desc) return;
+      const descBottom = desc.getBoundingClientRect().bottom;
+      const band = endEl.getBoundingClientRect();
+      const overflow = Math.ceil(descBottom - band.bottom + 4);
+      if (overflow > 0) endEl.style.minHeight = `${Math.ceil(band.height) + overflow}px`;
+    };
+    update();
+    if (!hasFloatingDesc) return;
+    const ro = new ResizeObserver(update);
+    if (floatingDescRef.current) ro.observe(floatingDescRef.current);
+    if (badgeOuterRef.current) ro.observe(badgeOuterRef.current);
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+      const endEl = findEndBlock();
+      if (endEl) endEl.style.minHeight = "";
+    };
+  });
+
   const color = getAnnotationColor(annotation.annotType, annotation.label, annotation.color);
 
   // Continuation block — fills the full column cell height so multi-segment
@@ -765,6 +818,9 @@ function AnnotBadge({
           "flex-1 min-h-6 flex flex-col overflow-hidden",
           isEnd ? "rounded-b" : "",
         ].filter(Boolean).join(" ")}
+        // The start instance sets an inline min-height here when its
+        // description overflows the band (see the overflow effect above).
+        data-annot-end={isEnd ? annotation.id : undefined}
         style={{ borderLeft: `3px solid ${color}`, backgroundColor: `${color}18` }}
       >
         {editingAnnotations && isEnd && (
@@ -1069,6 +1125,7 @@ function AnnotBadge({
   const badgeTextCls = presentationMode ? "text-[15px]" : "text-[10px]"; // 10px × PRESENTATION_UI_SCALE
   return (
     <div
+      ref={badgeOuterRef}
       className={[
         isEnd ? "rounded" : "rounded-t",
         "flex-1 flex flex-col",
@@ -1141,6 +1198,7 @@ function AnnotBadge({
             none), never at the bottom of the tall flex-1 outer badge. */}
         {annotation.description && !isEnd && (
           <div
+            ref={floatingDescRef}
             className="px-1.5 pt-0.5"
             style={{
               position: "absolute",
