@@ -3,7 +3,7 @@
 import { useState, useRef } from "react";
 import type { Character, BookGrouping } from "@/lib/db/schema";
 import {
-  TAG_PALETTE, ColorSwatches, CorpusSelector, LemmaPickerInput,
+  TAG_PALETTE, ColorSwatches, CorpusSelector, LemmaPickerInput, fitDropdownToViewport,
   type CorpusAssignment, type CorpusPassageOption,
 } from "./WordTagPanel";
 import { useTranslation } from "@/lib/i18n/LocaleContext";
@@ -431,7 +431,8 @@ export default function CharacterPanel({
       {/* Reorder dropdown */}
       {showReorder && (
         <div
-          className="absolute top-full left-0 mt-1 z-50 rounded-lg border shadow-lg p-3 min-w-[200px]"
+          ref={fitDropdownToViewport}
+          className="absolute top-full left-0 mt-1 z-50 rounded-lg border shadow-lg p-3 min-w-[200px] flex flex-col"
           style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
         >
           <div className="flex items-center justify-between mb-2">
@@ -447,7 +448,7 @@ export default function CharacterPanel({
               ✕
             </button>
           </div>
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-1 min-h-0 overflow-y-auto">
             {reorderList.map((c, idx) => (
               <li
                 key={c.id}

@@ -18,6 +18,17 @@ const HEBREW_FONT: React.CSSProperties = { fontFamily: '"Ezra SIL", "SBL Hebrew"
 function isHebrew(s: string): boolean { return /[א-ת]/.test(s); }
 function hebrewStyle(s: string): React.CSSProperties { return isHebrew(s) ? HEBREW_FONT : {}; }
 
+/** Callback ref for a dropdown that opens inside the sticky toolbar header:
+ *  the header doesn't scroll, so a list taller than the space below it can
+ *  never be scrolled into view (its lower items and its Save button stay out
+ *  of reach). Caps the dropdown to the room left in the viewport; give its
+ *  list `min-h-0 overflow-y-auto` so the list scrolls instead. */
+export function fitDropdownToViewport(el: HTMLElement | null) {
+  if (!el) return;
+  const room = window.innerHeight - el.getBoundingClientRect().top - 12;
+  el.style.maxHeight = `${Math.max(160, room)}px`;
+}
+
 export const TAG_PALETTE: string[] = [
   ...RULE_PALETTE,
   "#b91c1c", "#c2410c", "#a16207", "#166534",
@@ -999,7 +1010,7 @@ export default function WordTagPanel({
 
       {/* Reorder dropdown */}
       {showReorder && (
-        <div className="absolute top-full left-0 mt-1 z-50 rounded-lg border shadow-lg p-3 min-w-[200px]"
+        <div ref={fitDropdownToViewport} className="absolute top-full left-0 mt-1 z-50 rounded-lg border shadow-lg p-3 min-w-[200px] flex flex-col"
           style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}>
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-semibold" style={{ color: "var(--foreground)" }}>{tr("wordTagPanel.reorderTagsTitle")}</span>
@@ -1007,7 +1018,7 @@ export default function WordTagPanel({
               className="text-xs px-1 rounded hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors leading-none"
               style={{ color: "var(--text-muted)" }}>✕</button>
           </div>
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-1 min-h-0 overflow-y-auto">
             {reorderList.map((t, idx) => (
               <li key={t.id} draggable onDragStart={() => handleDragStart(idx)}
                 onDragOver={(e) => handleDragOver(e, idx)} onDragEnd={handleDragEnd}
