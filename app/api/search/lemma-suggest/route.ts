@@ -4,6 +4,7 @@ import { getOshbDb, getSblgntDb, getLxxDb, oshbLookups, sblgntLookups, normalize
 import { words } from "@/lib/db/source-schema";
 import { lexiconEntries } from "@/lib/db/lexica-schema";
 import { withContentGuard } from "@/lib/content/guard";
+import hebrewLemmas from "@/lib/data/hebrew-lemmas.json";
 
 export const dynamic = "force-dynamic";
 
@@ -138,11 +139,17 @@ async function handleGET(request: NextRequest) {
 
     if (!row) return NextResponse.json({ suggestions: [] });
     const glossMap = await fetchGlosses([num], lang);
+    // The matched row is an arbitrary occurrence, so its surface text carries
+    // prefixes, morpheme slashes and accents (e.g. לְ/שָׁל֞וֹם). For Hebrew,
+    // return the lexicon citation form — the same headword the interlinear shows.
+    const citation = lang === "hebrew"
+      ? ((hebrewLemmas as Record<string, string>)[num] ?? row.surfaceText.replace(/\//g, ""))
+      : null;
     const suggestion: LemmaSuggestion = {
-      surfaceNorm: row.surfaceNorm ?? "",
-      surfaceText: row.surfaceText,
+      surfaceNorm: citation ?? row.surfaceNorm ?? "",
+      surfaceText: citation ?? row.surfaceText,
       strongNumber: row.strongNumber,
-      lemma: row.lemma,
+      lemma: citation ?? row.lemma,
       gloss: glossMap.get(num) ?? null,
       language: lang,
     };

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { isTauriApp } from "@/lib/utils/openExternal";
 import type { WordTag, BookGrouping } from "@/lib/db/schema";
 import type { LemmaSuggestion } from "@/app/api/search/lemma-suggest/route";
+import hebrewLemmas from "@/lib/data/hebrew-lemmas.json";
 import { RULE_PALETTE } from "@/lib/morphology/colorRules";
 import { OSIS_BOOKS_OT, OSIS_BOOKS_NT, OSIS_BOOKS_LXX, OSIS_BOOK_NAMES } from "@/lib/utils/osis";
 import { formatVerseRange } from "@/lib/utils/sectionRanges";
@@ -333,6 +334,12 @@ export function CorpusSelector({
 
 // ── Lemma Picker Input ────────────────────────────────────────────────────────
 
+/** Lexicon citation form for a stored lemma id: Hebrew lemmas are stored as
+ *  Strong's numbers (H7965 → שָׁלוֹם); anything else is already a lemma. */
+function citationForm(id: string): string {
+  return /^H\d+[a-z]?$/.test(id) ? ((hebrewLemmas as Record<string, string>)[id] ?? id) : id;
+}
+
 export interface LemmaPickerInputProps {
   color: string;
   lemmas: string[];
@@ -390,7 +397,7 @@ export function LemmaPickerInput({ color, lemmas, pickingActive, externalDisplay
 
   function displayLabel(s: LemmaSuggestion): string {
     return s.language === "hebrew"
-      ? (s.surfaceText ?? s.surfaceNorm)
+      ? (s.strongNumber ? citationForm(s.strongNumber) : (s.surfaceText ?? s.surfaceNorm).replace(/\//g, ""))
       : (s.lemma ?? s.surfaceNorm);
   }
 
@@ -438,7 +445,7 @@ export function LemmaPickerInput({ color, lemmas, pickingActive, externalDisplay
       {lemmas.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {lemmas.map((l) => {
-            const chipLabel = displayLabels.get(l) ?? externalDisplayLabels?.get(l) ?? l;
+            const chipLabel = displayLabels.get(l) ?? externalDisplayLabels?.get(l) ?? citationForm(l);
             return (
               <span key={l} className="flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded-full border"
                 style={{ borderColor: color, color: "var(--foreground)", ...hebrewStyle(chipLabel) }}>
