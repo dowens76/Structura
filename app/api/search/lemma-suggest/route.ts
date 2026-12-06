@@ -4,6 +4,7 @@ import { getOshbDb, getSblgntDb, getLxxDb, oshbLookups, sblgntLookups, normalize
 import { words } from "@/lib/db/source-schema";
 import { lexiconEntries } from "@/lib/db/lexica-schema";
 import { withContentGuard } from "@/lib/content/guard";
+import { fetchGlosses } from "@/lib/lexicon/glosses";
 import hebrewLemmas from "@/lib/data/hebrew-lemmas.json";
 
 export const dynamic = "force-dynamic";
@@ -43,45 +44,6 @@ function parseStrongsNumber(s: string): { lang: "hebrew" | "greek"; num: string 
   const m = s.match(/^([HhGg])(\d+[a-z]?)$/);
   if (!m) return null;
   return { lang: m[1].toLowerCase() === "h" ? "hebrew" : "greek", num: m[0].toUpperCase() };
-}
-
-async function fetchGlosses(
-  strongNums: string[],
-  language: "hebrew" | "greek",
-): Promise<Map<string, string>> {
-  const glossMap = new Map<string, string>();
-  if (strongNums.length === 0) return glossMap;
-
-  const dbs = getLexiconDbsForLanguage(language);
-  if (dbs.length === 0) return glossMap;
-
-  // Priority: BDB for Hebrew; AbbottSmith > Dodson for Greek.
-  const priority: Record<string, number> =
-    language === "hebrew"
-      ? { BDB: 0 }
-      : { AbbottSmith: 0, Dodson: 1, LSJ: 2 };
-
-  for (const { db, source } of dbs) {
-    const lexRows = await db
-      .select({
-        strongNumber: lexiconEntries.strongNumber,
-        shortGloss:   lexiconEntries.shortGloss,
-        source:       lexiconEntries.source,
-      })
-      .from(lexiconEntries)
-      .where(and(inArray(lexiconEntries.strongNumber, strongNums), eq(lexiconEntries.language, language)));
-
-    const thisPriority = priority[source] ?? 99;
-    for (const row of lexRows) {
-      if (!row.strongNumber || !row.shortGloss) continue;
-      const existing = glossMap.has(row.strongNumber);
-      const existingPriority = existing ? (priority[row.source ?? ""] ?? 99) : Infinity;
-      if (!existing || thisPriority < existingPriority) {
-        glossMap.set(row.strongNumber, row.shortGloss);
-      }
-    }
-  }
-  return glossMap;
 }
 
 async function handleGET(request: NextRequest) {

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { isTauriApp } from "@/lib/utils/openExternal";
 import type { WordTag, BookGrouping } from "@/lib/db/schema";
 import type { LemmaSuggestion } from "@/app/api/search/lemma-suggest/route";
+import type { RelatedLemma } from "@/lib/lexicon/related";
 import hebrewLemmas from "@/lib/data/hebrew-lemmas.json";
 import { RULE_PALETTE } from "@/lib/morphology/colorRules";
 import { OSIS_BOOKS_OT, OSIS_BOOKS_NT, OSIS_BOOKS_LXX, OSIS_BOOK_NAMES } from "@/lib/utils/osis";
@@ -340,6 +341,51 @@ function citationForm(id: string): string {
   return /^H\d+[a-z]?$/.test(id) ? ((hebrewLemmas as Record<string, string>)[id] ?? id) : id;
 }
 
+/** Lemmas sharing a root with those already on the tag, one click to add. */
+function RelatedLemmas({ lemmas, onAdd }: { lemmas: string[]; onAdd: (id: string, label: string) => void }) {
+  const { t: tr } = useTranslation();
+  const [related, setRelated] = useState<RelatedLemma[]>([]);
+  const [expanded, setExpanded] = useState(false);
+  const key = lemmas.join(",");
+
+  useEffect(() => {
+    if (!key) { setRelated([]); return; }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      fetch(`/api/lexicon/related?ids=${encodeURIComponent(key)}`, { signal: ctrl.signal })
+        .then((r) => (r.ok ? r.json() : { related: [] }))
+        .then((d) => setRelated(d.related ?? []))
+        .catch(() => {});
+    }, 200);
+    return () => { clearTimeout(timer); ctrl.abort(); };
+  }, [key]);
+
+  const shown = related.filter((r) => !lemmas.includes(r.id));
+  if (shown.length === 0) return null;
+  const LIMIT = 10;
+  const visible = expanded ? shown : shown.slice(0, LIMIT);
+
+  return (
+    <div className="flex flex-wrap items-center gap-1" title={tr("wordTagPanel.relatedLemmasHint")}>
+      <span className="text-[9px] uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>{tr("wordTagPanel.relatedLemmas")}:</span>
+      {visible.map((r) => (
+        <button key={r.id} type="button" onClick={() => onAdd(r.id, r.label)}
+          title={[r.strongNumber, r.gloss, tr("wordTagPanel.relatedOccurrences", { n: String(r.count) })].filter(Boolean).join(" · ")}
+          className="text-[10px] px-1.5 py-0.5 rounded-full border border-dashed hover:border-solid hover:border-blue-400 transition-colors"
+          style={{ borderColor: "var(--border)", color: "var(--foreground)", opacity: r.isName ? 0.65 : 1, ...hebrewStyle(r.label) }}>
+          + {r.label}
+        </button>
+      ))}
+      {shown.length > LIMIT && (
+        <button type="button" onClick={() => setExpanded((e) => !e)}
+          className="text-[9px] underline" style={{ color: "var(--text-muted)" }}>
+          {expanded ? tr("wordTagPanel.relatedLess") : tr("wordTagPanel.relatedMore", { n: String(shown.length - LIMIT) })}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export interface LemmaPickerInputProps {
   color: string;
   lemmas: string[];
@@ -349,9 +395,12 @@ export interface LemmaPickerInputProps {
   onRemove: (lemma: string) => void;
   onRequestWordClick: (onPicked: (lemma: string, displayLabel?: string) => void) => void;
   onCancelWordClick: () => void;
+  /** Arm click-a-word picking as soon as the picker appears, so clicking words
+   *  in the text adds their lemmas without first pressing "↑ Text". */
+  autoPick?: boolean;
 }
 
-export function LemmaPickerInput({ color, lemmas, pickingActive, externalDisplayLabels, onAdd, onRemove, onRequestWordClick, onCancelWordClick }: LemmaPickerInputProps) {
+export function LemmaPickerInput({ color, lemmas, pickingActive, externalDisplayLabels, onAdd, onRemove, onRequestWordClick, onCancelWordClick, autoPick }: LemmaPickerInputProps) {
   const { t: tr } = useTranslation();
   const [inputVal, setInputVal] = useState("");
   const [suggestions, setSuggestions] = useState<LemmaSuggestion[]>([]);
@@ -431,13 +480,35 @@ export function LemmaPickerInput({ color, lemmas, pickingActive, externalDisplay
     if (e.key === "Escape") { setShowSuggestions(false); setInputVal(""); }
   }
 
-  function handlePickFromText() {
-    if (pickingActive) { onCancelWordClick(); return; }
+  function armPicking() {
     onRequestWordClick((lemma, label) => {
       if (label && label !== lemma) setDisplayLabels((m) => new Map(m).set(lemma, label));
-      onAdd(lemma, label !== lemma ? label : undefined);
+      onAddRef.current(lemma, label !== lemma ? label : undefined);
     });
   }
+
+  function handlePickFromText() {
+    if (pickingActive) { onCancelWordClick(); return; }
+    armPicking();
+  }
+
+  // The word-click callback outlives renders, so route it through a ref to
+  // always reach the latest onAdd.
+  const onAddRef = useRef(onAdd);
+  onAddRef.current = onAdd;
+  const pickingActiveRef = useRef(pickingActive);
+  pickingActiveRef.current = pickingActive;
+  const onCancelRef = useRef(onCancelWordClick);
+  onCancelRef.current = onCancelWordClick;
+
+  useEffect(() => {
+    if (autoPick) armPicking();
+    // Never leave picking armed once this picker is gone (form created,
+    // cancelled, switched to Concept, or panel closed): a stale callback
+    // would swallow every later word click.
+    return () => { if (pickingActiveRef.current) onCancelRef.current(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="space-y-1">
@@ -457,6 +528,10 @@ export function LemmaPickerInput({ color, lemmas, pickingActive, externalDisplay
           })}
         </div>
       )}
+      <RelatedLemmas lemmas={lemmas} onAdd={(id, label) => {
+        if (label !== id) setDisplayLabels((m) => new Map(m).set(id, label));
+        onAdd(id, label !== id ? label : undefined);
+      }} />
       <div className="flex gap-1 items-center" ref={containerRef}>
         <div className="relative flex-1">
           <input
@@ -887,6 +962,7 @@ export default function WordTagPanel({
                 }}
                 onRequestWordClick={onRequestWordClick}
                 onCancelWordClick={onCancelWordClick}
+                autoPick
               />
             )}
 
