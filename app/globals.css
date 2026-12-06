@@ -298,6 +298,15 @@ body {
 /* Paragraphs */
 .note-editor-content p { margin: 0.25em 0; }
 
+/* Hebrew runs (decorated by HebrewFontExtension in NoteEditor.tsx) — same
+ * face as the source text.  Ezra SIL has a small x-height, so bump it up to
+ * sit visually level with the surrounding Latin text. */
+.note-editor-content .note-hebrew {
+  font-family: var(--hebrew-font-family);
+  font-size: 1.3em;
+  line-height: 1;
+}
+
 /* Bold / italic */
 .note-editor-content strong { font-weight: 700; }
 .note-editor-content em     { font-style: italic; }

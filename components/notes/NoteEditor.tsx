@@ -99,6 +99,54 @@ const SearchHighlightExtension = Extension.create({
   },
 });
 
+// ─── Hebrew font extension ────────────────────────────────────────────────────
+// Wraps each run of Hebrew script (words joined by spaces/maqaf count as one
+// run) in an inline decoration so it renders in the same font as the source
+// text (--hebrew-font-family, which follows the user's font setting).
+// Decorations only — nothing is written into the saved note JSON.
+
+const HebrewFontKey = new PluginKey("hebrewFont");
+const HEBREW_RUN_RE =
+  /[֐-׿יִ-ﭏ]+(?:[  ]+[֐-׿יִ-ﭏ]+)*/g;
+
+function buildHebrewDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (!node.isText || !node.text) return;
+    HEBREW_RUN_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = HEBREW_RUN_RE.exec(node.text)) !== null) {
+      decorations.push(
+        Decoration.inline(pos + m.index, pos + m.index + m[0].length, {
+          class: "note-hebrew",
+        }),
+      );
+    }
+  });
+  return DecorationSet.create(doc, decorations);
+}
+
+const HebrewFontExtension = Extension.create({
+  name: "hebrewFont",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: HebrewFontKey,
+        state: {
+          init: (_, { doc }) => buildHebrewDecorations(doc),
+          apply: (tr, old) =>
+            tr.docChanged ? buildHebrewDecorations(tr.doc) : old,
+        },
+        props: {
+          decorations(state) {
+            return HebrewFontKey.getState(state) ?? DecorationSet.empty;
+          },
+        },
+      }),
+    ];
+  },
+});
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 interface NoteEditorProps {
@@ -215,6 +263,7 @@ export default function NoteEditor({
       Subscript,
       Placeholder.configure({ placeholder: t("editor.placeholder") }),
       SearchHighlightExtension,
+      HebrewFontExtension,
       ScriptureRefPlugin.configure({ currentBook: book, currentChapter: chapter }),
     ],
     content: parsedContent ?? { type: "doc", content: [{ type: "paragraph" }] },
