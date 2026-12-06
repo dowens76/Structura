@@ -2842,6 +2842,20 @@ export default function ChapterDisplay({
       handleToggleWordTagRef(word, shiftHeld);
       return;
     }
+    // Characters and Speech stay on alongside clause labels (see COMPAT), and
+    // clause labels can only be on with them if they were turned on second —
+    // so they, not clause labels, get the click. Checked before
+    // editingAnnotations, or that branch swallows every click.
+    if (editingRefs) {
+      if (clusterLemmaCallback === null && activeCharId === null) return;
+      handleToggleCharacterRef(word, shiftHeld);
+      return;
+    }
+    if (editingSpeech) {
+      if (activeCharId === null) return;
+      handleToggleSpeechSection(ketivOrSelf, shiftHeld);
+      return;
+    }
     if (editingAnnotations) {
       // Map the clicked word to its paragraph-segment first-word-id
       const segId = wordToParaStart.get(word.wordId) ?? ketivOrSelf.wordId;
@@ -2881,16 +2895,6 @@ export default function ChapterDisplay({
         }
         // All 6 levels already present — clicking does nothing
       }
-      return;
-    }
-    if (editingRefs) {
-      if (clusterLemmaCallback === null && activeCharId === null) return;
-      handleToggleCharacterRef(word, shiftHeld);
-      return;
-    }
-    if (editingSpeech) {
-      if (activeCharId === null) return;
-      handleToggleSpeechSection(ketivOrSelf, shiftHeld);
       return;
     }
     if (editingTc) {
@@ -3743,6 +3747,14 @@ export default function ChapterDisplay({
   function handleCancelWordClick() {
     setClusterLemmaCallback(null);
   }
+
+  // Lemma pickers only live in the Character and Word-tag palettes. Once both
+  // are closed, nothing can be waiting for a picked word, so drop any armed
+  // callback — a leftover one routes every source-word click into a picker
+  // that no longer exists, and characters/tags silently stop applying.
+  useEffect(() => {
+    if (!editingRefs && !editingWordTags) setClusterLemmaCallback(null);
+  }, [editingRefs, editingWordTags]);
 
   async function handleDeleteWordTag(id: number) {
     const prevTags = wordTags;
