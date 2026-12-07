@@ -20,6 +20,8 @@ import {
 import { langLabel, readBibleLookupLangs, writeBibleLookupLangs } from "@/lib/utils/bible-lookup-langs";
 import FontPickerDialog, { type FontLanguage } from "@/components/FontPickerDialog";
 import { fetchJsonRetry } from "@/lib/utils/fetchJsonRetry";
+import { PLOT_ELEMENTS } from "@/lib/utils/annotations";
+import { usePlotLabelColors } from "@/lib/hooks/usePlotLabelColors";
 
 export type GreekLexicon  = "AbbottSmith" | "Dodson" | "UBSGreek";
 export type HebrewLexicon = "BDB" | "UBSHebrew";
@@ -107,6 +109,7 @@ export function getHiddenSources(): SourceId[] {
 
 export default function SettingsButton() {
   const { t } = useTranslation();
+  const { overrides: plotOverrides, plotColor, setPlotColor } = usePlotLabelColors();
   const [open, setOpen]               = useState(false);
   const [greekLex, setGreekLex]       = useState<GreekLexicon>("AbbottSmith");
   const [hebrewLex, setHebrewLex]     = useState<HebrewLexicon>("BDB");
@@ -769,6 +772,65 @@ export default function SettingsButton() {
                     <span className="text-sm" style={{ color: "var(--foreground)" }}>{label}</span>
                   </label>
                 ))}
+              </div>
+            </div>
+
+            {/* Plot clause-label colors */}
+            <div className="pt-3 border-t mb-3" style={{ borderColor: "var(--border)" }}>
+              <div className="flex items-center justify-between mb-1">
+                <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
+                  {t("settings2.plotLabelColors")}
+                </p>
+                {Object.keys(plotOverrides).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setPlotColor("all", null)}
+                    className="text-[11px]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    {t("settings2.resetAllColors")}
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] mb-2" style={{ color: "var(--text-muted)" }}>
+                {t("settings2.plotLabelColorsHint")}
+              </p>
+              <div className="flex flex-col gap-1">
+                {PLOT_ELEMENTS.map((el) => {
+                  const current = plotColor(el.label) ?? el.color;
+                  const overridden = el.label in plotOverrides;
+                  const key = `plotElements.${el.label}`;
+                  const name = t(key as Parameters<typeof t>[0]);
+                  return (
+                    <div key={el.label} className="flex items-center gap-2" data-plot-color-row={el.label}>
+                      <input
+                        type="color"
+                        value={current.toLowerCase()}
+                        onChange={(e) => setPlotColor(el.label, e.target.value)}
+                        aria-label={name === key ? el.label : name}
+                        className="w-6 h-5 p-0 border rounded cursor-pointer bg-transparent"
+                        style={{ borderColor: "var(--border)" }}
+                      />
+                      <span
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded text-white leading-none truncate"
+                        style={{ backgroundColor: current }}
+                      >
+                        {name === key ? el.label : name}
+                      </span>
+                      {overridden && (
+                        <button
+                          type="button"
+                          onClick={() => setPlotColor(el.label, null)}
+                          title={t("settings2.resetColor")}
+                          className="ml-auto text-xs leading-none"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          ↺
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

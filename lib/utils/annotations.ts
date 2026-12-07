@@ -67,15 +67,3 @@ export type LinkTypeValue = (typeof LINK_TYPES)[number]["value"];
 export function getLinkTypeColor(linkType: string): string {
   return LINK_TYPES.find((t) => t.value === linkType)?.color ?? "#6b7280";
 }
-
-/**
- * Resolve the display color for an annotation.
- * Plot annotations use the predefined color for their label.
- * Theme annotations use the user-chosen color stored on the record.
- */
-export function getAnnotationColor(annotType: string, label: string, color: string): string {
-  if (annotType === "plot") {
-    return getPlotElement(label)?.color ?? color;
-  }
-  return color;
-}

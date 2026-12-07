@@ -11,7 +11,8 @@ import IntertextualWebIcon from "./IntertextualWebIcon";
 import { renderUsfmText } from "@/lib/utils/usfm-renderer";
 import type { DisplayMode, GrammarFilterState, TranslationTextEntry, InterlinearSubMode } from "@/lib/morphology/types";
 import type { ColorRule } from "@/lib/morphology/colorRules";
-import { PLOT_ELEMENTS, ANNOTATION_PALETTE, LEGACY_PLOT_LABEL_ALIASES, getPlotElement, getAnnotationColor } from "@/lib/utils/annotations";
+import { PLOT_ELEMENTS, ANNOTATION_PALETTE, LEGACY_PLOT_LABEL_ALIASES, getPlotElement } from "@/lib/utils/annotations";
+import { usePlotLabelColors } from "@/lib/hooks/usePlotLabelColors";
 import { resolvedDatasetColor } from "@/lib/utils/datasetColors";
 import { encodeUsfmTokens, decodeUsfmToken, tokenizeTranslationText, translationSegmentStarts, TEXT_COLOR_EXCLUDED_PUNCTUATION } from "@/lib/utils/translationTokens";
 import { wordFallsInPassageRange } from "@/lib/utils/passageRange";
@@ -639,6 +640,7 @@ function AnnotBadge({
 }) {
   const { t } = useTranslation();
   const { entries: customCommFunctions } = useCommFunctionCustoms();
+  const { plotColor } = usePlotLabelColors();
   const [draftDesc, setDraftDesc] = useState(annotation.description ?? "");
   const [draftColor, setDraftColor] = useState(annotation.color);
   const [draftOos, setDraftOos] = useState(annotation.outOfSequence ?? false);
@@ -682,7 +684,7 @@ function AnnotBadge({
    *  sensible default for the newly selected type (mirrors AnnotCreationForm). */
   function handleTypeChange(next: "plot" | "theme" | "desc") {
     setDraftAnnotType(next);
-    if (next === "plot") setDraftColor(getPlotElement(draftPlotLabel)?.color ?? draftColor);
+    if (next === "plot") setDraftColor(plotColor(draftPlotLabel) ?? draftColor);
     else if (next === "theme") setDraftColor(themeColorsByLabel?.get(draftThemeLabel) ?? draftColor);
   }
 
@@ -807,7 +809,11 @@ function AnnotBadge({
     };
   });
 
-  const color = getAnnotationColor(annotation.annotType, annotation.label, annotation.color);
+  // Plot labels take their type's color (user override or built-in default);
+  // the row's stored color is only a fallback for unrecognized labels.
+  const color = annotation.annotType === "plot"
+    ? (plotColor(annotation.label) ?? annotation.color)
+    : annotation.color;
 
   // Continuation block — fills the full column cell height so multi-segment
   // annotations appear as one unbroken vertical strip of color.
@@ -855,7 +861,12 @@ function AnnotBadge({
     if (draftAnnotType === "plot") {
       newLabel = draftPlotLabel;
       newCommFunction = null;
-      newColor = getPlotElement(draftPlotLabel)?.color ?? draftColor;
+      // Display ignores the stored color for plot rows, so keep it untouched
+      // unless the label (or type) changes — otherwise merely opening and
+      // closing the editor after a color-setting change would write a diff.
+      newColor = draftPlotLabel === annotation.label && annotation.annotType === "plot"
+        ? annotation.color
+        : (plotColor(draftPlotLabel) ?? draftColor);
     } else if (draftAnnotType === "theme") {
       newLabel = draftThemeLabel.trim() || "A";
       newCommFunction = draftCommFunction || null;
@@ -893,7 +904,7 @@ function AnnotBadge({
 
   // ── Editing state: type/label + description + range controls ────────────
   if (isEditing) {
-    const editColor = draftAnnotType === "plot" ? (getPlotElement(draftPlotLabel)?.color ?? draftColor) : draftColor;
+    const editColor = draftAnnotType === "plot" ? (plotColor(draftPlotLabel) ?? draftColor) : draftColor;
     const typeTabs: { key: "plot" | "theme" | "desc"; display: string }[] = [
       { key: "plot",  display: t("verse.plot")  },
       { key: "theme", display: t("verse.theme") },
@@ -993,9 +1004,9 @@ function AnnotBadge({
                 key={el.label}
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => { setDraftPlotLabel(el.label); setDraftColor(el.color); }}
+                onClick={() => { setDraftPlotLabel(el.label); setDraftColor(plotColor(el.label) ?? el.color); }}
                 className="px-1.5 py-0.5 rounded text-[10px] text-white font-bold transition-opacity leading-none"
-                style={{ backgroundColor: el.color, opacity: draftPlotLabel === el.label ? 1 : 0.35 }}
+                style={{ backgroundColor: plotColor(el.label) ?? el.color, opacity: draftPlotLabel === el.label ? 1 : 0.35 }}
                 title={plotName(t, el.fullName)}
               >
                 {plotName(t, el.label)}
@@ -1252,6 +1263,7 @@ function AnnotCreationForm({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const { plotColor } = usePlotLabelColors();
   const [annotType, setAnnotType] = useState<"plot" | "theme" | "desc">("plot");
   const [plotLabel, setPlotLabel] = useState<string>(PLOT_ELEMENTS[0].label);
   const [themeLabel, setThemeLabel] = useState("A");
@@ -1266,7 +1278,7 @@ function AnnotCreationForm({
   // Keep color in sync when type or plot-label changes
   useEffect(() => {
     if (annotType === "plot") {
-      setColor(getPlotElement(plotLabel)?.color ?? "#6B7280");
+      setColor(plotColor(plotLabel) ?? "#6B7280");
     } else if (annotType === "theme") {
       // Use existing label colour if known; otherwise default to first palette entry
       setColor(themeColorsByLabel?.get(themeLabel) ?? ANNOTATION_PALETTE[0]);
@@ -1281,7 +1293,7 @@ function AnnotCreationForm({
     let finalColor: string;
     if (annotType === "plot") {
       label = plotLabel;
-      finalColor = getPlotElement(plotLabel)?.color ?? "#6B7280";
+      finalColor = plotColor(plotLabel) ?? "#6B7280";
     } else if (annotType === "theme") {
       label = themeLabel.trim() || "A";
       finalColor = color;
@@ -1344,7 +1356,7 @@ function AnnotCreationForm({
               type="button"
               onClick={() => setPlotLabel(el.label)}
               className="px-1.5 py-0.5 rounded text-[10px] text-white font-bold transition-opacity leading-none"
-              style={{ backgroundColor: el.color, opacity: plotLabel === el.label ? 1 : 0.35 }}
+              style={{ backgroundColor: plotColor(el.label) ?? el.color, opacity: plotLabel === el.label ? 1 : 0.35 }}
               title={plotName(t, el.fullName)}
             >
               {plotName(t, el.label)}

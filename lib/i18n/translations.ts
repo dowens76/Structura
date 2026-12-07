@@ -1397,6 +1397,10 @@ const en = {
     sblgnt: "Greek NT (SBLGNT)",
     lxx: "Septuagint (LXX)",
     fetchBible: "fetch.bible (free)",
+    plotLabelColors: "Plot Label Colors",
+    plotLabelColorsHint: "Applies to all plot clause labels, existing and new.",
+    resetAllColors: "Reset all",
+    resetColor: "Reset to default color",
   },
   editor: {
     placeholder: "Add notes…",
@@ -3393,6 +3397,10 @@ const vi: Translations = {
     sblgnt: "Tân Ước Hy Lạp (SBLGNT)",
     lxx: "Bản Bảy Mươi (LXX)",
     fetchBible: "fetch.bible (miễn phí)",
+    plotLabelColors: "Màu nhãn cốt truyện",
+    plotLabelColorsHint: "Áp dụng cho mọi nhãn cốt truyện, cả cũ và mới.",
+    resetAllColors: "Đặt lại tất cả",
+    resetColor: "Đặt lại màu mặc định",
   },
   editor: {
     placeholder: "Thêm ghi chú…",
