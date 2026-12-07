@@ -1401,6 +1401,9 @@ const en = {
     plotLabelColorsHint: "Applies to all plot clause labels, existing and new.",
     resetAllColors: "Reset all",
     resetColor: "Reset to default color",
+    plotPalette: "Plot label palette",
+    plotPaletteStandard: "Standard",
+    plotPaletteColorblind: "Colorblind-friendly",
   },
   editor: {
     placeholder: "Add notes…",
@@ -3401,6 +3404,9 @@ const vi: Translations = {
     plotLabelColorsHint: "Áp dụng cho mọi nhãn cốt truyện, cả cũ và mới.",
     resetAllColors: "Đặt lại tất cả",
     resetColor: "Đặt lại màu mặc định",
+    plotPalette: "Bảng màu nhãn cốt truyện",
+    plotPaletteStandard: "Tiêu chuẩn",
+    plotPaletteColorblind: "Thân thiện với người mù màu",
   },
   editor: {
     placeholder: "Thêm ghi chú…",

@@ -11,7 +11,7 @@ import IntertextualWebIcon from "./IntertextualWebIcon";
 import { renderUsfmText } from "@/lib/utils/usfm-renderer";
 import type { DisplayMode, GrammarFilterState, TranslationTextEntry, InterlinearSubMode } from "@/lib/morphology/types";
 import type { ColorRule } from "@/lib/morphology/colorRules";
-import { PLOT_ELEMENTS, ANNOTATION_PALETTE, LEGACY_PLOT_LABEL_ALIASES, getPlotElement } from "@/lib/utils/annotations";
+import { PLOT_ELEMENTS, ANNOTATION_PALETTE, LEGACY_PLOT_LABEL_ALIASES, getPlotElement, badgeTextColor, isOffArcPlotLabel } from "@/lib/utils/annotations";
 import { usePlotLabelColors } from "@/lib/hooks/usePlotLabelColors";
 import { resolvedDatasetColor } from "@/lib/utils/datasetColors";
 import { encodeUsfmTokens, decodeUsfmToken, tokenizeTranslationText, translationSegmentStarts, TEXT_COLOR_EXCLUDED_PUNCTUATION } from "@/lib/utils/translationTokens";
@@ -814,6 +814,9 @@ function AnnotBadge({
   const color = annotation.annotType === "plot"
     ? (plotColor(annotation.label) ?? annotation.color)
     : annotation.color;
+  // Plot labels outside the main storyline (background, flashback, …) draw a
+  // dashed strip so they read apart from the arc without relying on color.
+  const stripStyle = annotation.annotType === "plot" && isOffArcPlotLabel(annotation.label) ? "dashed" : "solid";
 
   // Continuation block — fills the full column cell height so multi-segment
   // annotations appear as one unbroken vertical strip of color.
@@ -827,7 +830,7 @@ function AnnotBadge({
         // The start instance sets an inline min-height here when its
         // description overflows the band (see the overflow effect above).
         data-annot-end={isEnd ? annotation.id : undefined}
-        style={{ borderLeft: `3px solid ${color}`, backgroundColor: `${color}18` }}
+        style={{ borderLeft: `3px ${stripStyle} ${color}`, backgroundColor: `${color}18` }}
       >
         {editingAnnotations && isEnd && (
           <div className="flex items-center justify-end gap-0.5 mt-auto pb-0.5 pr-0.5" onClick={(e) => e.stopPropagation()}>
@@ -915,7 +918,7 @@ function AnnotBadge({
         ref={editorContainerRef}
         className={[isEnd ? "rounded" : "rounded-t", "flex-1 overflow-hidden"].join(" ")}
         style={{
-          borderLeft: `3px solid ${editColor}`,
+          borderLeft: `3px ${draftAnnotType === "plot" && isOffArcPlotLabel(draftPlotLabel) ? "dashed" : "solid"} ${editColor}`,
           backgroundColor: `${editColor}18`,
           zoom: presentationMode ? PRESENTATION_UI_SCALE : undefined,
         }}
@@ -925,8 +928,8 @@ function AnnotBadge({
         <div className="flex items-center gap-1 px-1.5 pt-1 pb-0.5">
           {draftAnnotType === "plot" && (
             <span
-              className="shrink-0 text-[10px] font-bold px-1 py-0.5 rounded text-white leading-none"
-              style={{ backgroundColor: editColor }}
+              className="shrink-0 text-[10px] font-bold px-1 py-0.5 rounded leading-none"
+              style={{ backgroundColor: editColor, color: badgeTextColor(editColor) }}
               title={plotName(t, getPlotElement(draftPlotLabel)?.fullName ?? draftPlotLabel)}
             >
               {plotName(t, draftPlotLabel)}
@@ -934,24 +937,24 @@ function AnnotBadge({
           )}
           {draftAnnotType === "theme" && (
             <span
-              className="shrink-0 text-[10px] font-bold px-1 py-0.5 rounded text-white leading-none"
-              style={{ backgroundColor: editColor }}
+              className="shrink-0 text-[10px] font-bold px-1 py-0.5 rounded leading-none"
+              style={{ backgroundColor: editColor, color: badgeTextColor(editColor) }}
             >
               {(draftThemeLabel || "A")}{thematicSubscript != null ? toSubscript(thematicSubscript) : ""}
             </span>
           )}
           {draftAnnotType === "theme" && draftCommFunction && (
             <span
-              className="shrink-0 text-[10px] font-bold px-1 py-0.5 rounded text-white leading-none"
-              style={{ backgroundColor: editColor }}
+              className="shrink-0 text-[10px] font-bold px-1 py-0.5 rounded leading-none"
+              style={{ backgroundColor: editColor, color: badgeTextColor(editColor) }}
             >
               {getCommFunctionLeafLabel(draftCommFunction, customCommFunctions, t)}
             </span>
           )}
           {draftAnnotType === "desc" && draftCommFunction && (
             <span
-              className="shrink-0 text-[10px] font-bold px-1 py-0.5 rounded text-white leading-none"
-              style={{ backgroundColor: editColor }}
+              className="shrink-0 text-[10px] font-bold px-1 py-0.5 rounded leading-none"
+              style={{ backgroundColor: editColor, color: badgeTextColor(editColor) }}
             >
               {getCommFunctionLeafLabel(draftCommFunction, customCommFunctions, t)}
             </span>
@@ -1005,8 +1008,8 @@ function AnnotBadge({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => { setDraftPlotLabel(el.label); setDraftColor(plotColor(el.label) ?? el.color); }}
-                className="px-1.5 py-0.5 rounded text-[10px] text-white font-bold transition-opacity leading-none"
-                style={{ backgroundColor: plotColor(el.label) ?? el.color, opacity: draftPlotLabel === el.label ? 1 : 0.35 }}
+                className="px-1.5 py-0.5 rounded text-[10px] font-bold transition-opacity leading-none"
+                style={{ backgroundColor: plotColor(el.label) ?? el.color, color: badgeTextColor(plotColor(el.label) ?? el.color), opacity: draftPlotLabel === el.label ? 1 : 0.35 }}
                 title={plotName(t, el.fullName)}
               >
                 {plotName(t, el.label)}
@@ -1142,7 +1145,7 @@ function AnnotBadge({
         "flex-1 flex flex-col",
         editingAnnotations ? "cursor-pointer hover:brightness-95 dark:hover:brightness-110" : "",
       ].join(" ")}
-      style={{ borderLeft: `3px solid ${color}`, backgroundColor: `${color}18` }}
+      style={{ borderLeft: `3px ${stripStyle} ${color}`, backgroundColor: `${color}18` }}
       onClick={editingAnnotations ? (e) => { e.stopPropagation(); onSetEditing(true); } : undefined}
       title={editingAnnotations ? t("verse.clickToEdit") : undefined}
     >
@@ -1160,8 +1163,8 @@ function AnnotBadge({
             )}
             {hasLabel && (
               <span
-                className={`shrink-0 ${badgeTextCls} font-bold px-1 py-0.5 rounded text-white leading-none`}
-                style={{ backgroundColor: color }}
+                className={`shrink-0 ${badgeTextCls} font-bold px-1 py-0.5 rounded leading-none`}
+                style={{ backgroundColor: color, color: badgeTextColor(color) }}
                 title={annotation.annotType === "plot" ? plotName(t, getPlotElement(annotation.label)?.fullName ?? annotation.label) : undefined}
               >
                 {annotation.annotType === "plot" ? plotName(t, annotation.label) : getCommFunctionLeafLabel(annotation.label, customCommFunctions, t)}{thematicSubscript != null ? toSubscript(thematicSubscript) : ""}
@@ -1169,8 +1172,8 @@ function AnnotBadge({
             )}
             {annotation.annotType === "theme" && annotation.commFunction && (
               <span
-                className={`shrink-0 ${badgeTextCls} font-bold px-1 py-0.5 rounded text-white leading-none`}
-                style={{ backgroundColor: color }}
+                className={`shrink-0 ${badgeTextCls} font-bold px-1 py-0.5 rounded leading-none`}
+                style={{ backgroundColor: color, color: badgeTextColor(color) }}
               >
                 {getCommFunctionLeafLabel(annotation.commFunction, customCommFunctions, t)}
               </span>
@@ -1355,8 +1358,8 @@ function AnnotCreationForm({
               key={el.label}
               type="button"
               onClick={() => setPlotLabel(el.label)}
-              className="px-1.5 py-0.5 rounded text-[10px] text-white font-bold transition-opacity leading-none"
-              style={{ backgroundColor: plotColor(el.label) ?? el.color, opacity: plotLabel === el.label ? 1 : 0.35 }}
+              className="px-1.5 py-0.5 rounded text-[10px] font-bold transition-opacity leading-none"
+              style={{ backgroundColor: plotColor(el.label) ?? el.color, color: badgeTextColor(plotColor(el.label) ?? el.color), opacity: plotLabel === el.label ? 1 : 0.35 }}
               title={plotName(t, el.fullName)}
             >
               {plotName(t, el.label)}

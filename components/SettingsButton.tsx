@@ -20,7 +20,7 @@ import {
 import { langLabel, readBibleLookupLangs, writeBibleLookupLangs } from "@/lib/utils/bible-lookup-langs";
 import FontPickerDialog, { type FontLanguage } from "@/components/FontPickerDialog";
 import { fetchJsonRetry } from "@/lib/utils/fetchJsonRetry";
-import { PLOT_ELEMENTS } from "@/lib/utils/annotations";
+import { PLOT_ELEMENTS, PLOT_PALETTES, badgeTextColor } from "@/lib/utils/annotations";
 import { usePlotLabelColors } from "@/lib/hooks/usePlotLabelColors";
 
 export type GreekLexicon  = "AbbottSmith" | "Dodson" | "UBSGreek";
@@ -109,7 +109,7 @@ export function getHiddenSources(): SourceId[] {
 
 export default function SettingsButton() {
   const { t } = useTranslation();
-  const { overrides: plotOverrides, plotColor, setPlotColor } = usePlotLabelColors();
+  const { overrides: plotOverrides, palette: plotPalette, plotColor, setPlotColor, setPlotPalette } = usePlotLabelColors();
   const [open, setOpen]               = useState(false);
   const [greekLex, setGreekLex]       = useState<GreekLexicon>("AbbottSmith");
   const [hebrewLex, setHebrewLex]     = useState<HebrewLexicon>("BDB");
@@ -795,6 +795,23 @@ export default function SettingsButton() {
               <p className="text-[11px] mb-2" style={{ color: "var(--text-muted)" }}>
                 {t("settings2.plotLabelColorsHint")}
               </p>
+              <div className="flex gap-1 mb-2" role="radiogroup" aria-label={t("settings2.plotPalette")}>
+                {PLOT_PALETTES.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    role="radio"
+                    aria-checked={plotPalette === p}
+                    onClick={() => setPlotPalette(p)}
+                    className="flex-1 text-[11px] px-2 py-1 rounded border"
+                    style={plotPalette === p
+                      ? { borderColor: "var(--accent)", color: "var(--foreground)", fontWeight: 600 }
+                      : { borderColor: "var(--border)", color: "var(--text-muted)" }}
+                  >
+                    {t(p === "colorblind" ? "settings2.plotPaletteColorblind" : "settings2.plotPaletteStandard")}
+                  </button>
+                ))}
+              </div>
               <div className="flex flex-col gap-1">
                 {PLOT_ELEMENTS.map((el) => {
                   const current = plotColor(el.label) ?? el.color;
@@ -812,8 +829,8 @@ export default function SettingsButton() {
                         style={{ borderColor: "var(--border)" }}
                       />
                       <span
-                        className="text-[10px] font-bold px-1.5 py-0.5 rounded text-white leading-none truncate"
-                        style={{ backgroundColor: current }}
+                        className="text-[10px] font-bold px-1.5 py-0.5 rounded leading-none truncate"
+                        style={{ backgroundColor: current, color: badgeTextColor(current) }}
                       >
                         {name === key ? el.label : name}
                       </span>
