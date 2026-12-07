@@ -4638,8 +4638,15 @@ export default function VerseDisplay({
           ? lineSpacingMap?.get(segKey)
           : undefined;
 
+        // minmax(0, 1fr), not bare 1fr: a bare 1fr track's minimum is its
+        // min-content width, so a deeply indented row (indent padding + 32px
+        // hang + its longest word, e.g. 1 Sam 16:7e at indent 4) grows its own
+        // translation track and shrinks the source track — shifting that one
+        // row's verse label and source text sideways. Keep every row's
+        // columns identical; an over-long last word may spill a few px into
+        // the gutter instead (overflow-wrap would split it mid-word).
         const gridStyle: React.CSSProperties = {
-          gridTemplateColumns: hideSourceText ? "auto 1fr" : "1fr auto 1fr",
+          gridTemplateColumns: hideSourceText ? "auto minmax(0, 1fr)" : "minmax(0, 1fr) auto minmax(0, 1fr)",
           ...(lineSpacingOverride !== undefined ? { marginTop: lineSpacingOverride } : {}),
         };
         const gridClass = `grid items-start${editingSpeech ? " cursor-crosshair" : ""}${editingAnnotations ? " cursor-pointer" : ""}${si > 0 && !suppressSeparator && lineSpacingOverride === undefined ? " mt-1" : ""}`;
