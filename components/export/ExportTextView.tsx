@@ -26,6 +26,7 @@ import type { RstTypeEntry } from "@/lib/morphology/clauseRelationships";
 import { derivePoetryDisplayMaps } from "@/lib/poetry/derivePoetryDisplayMaps";
 import { useExportVerseRange } from "@/components/export/exportVerseRange";
 import { verseKey } from "@/lib/export/verseRange";
+import { tokenizeTranslationText, translationSegmentStarts } from "@/lib/utils/translationTokens";
 
 // Export view is read-only — no horizontal lines are ever toggled here, so a
 // single stable empty Set avoids allocating a new one on every render.
@@ -75,6 +76,10 @@ interface Props {
   // custom color rules, so filter highlights carry into the export.
   grammarFilter?: GrammarFilterState;
   colorRules?: ColorRule[];
+  // Translation-only workspace: hide the source-text column, and let the first
+  // visible translation's own paragraph breaks define the paragraph segments
+  // (mirrors ChapterDisplay's segmentTranslation / tvSegKeysByVerseStart).
+  hideSourceText?: boolean;
 }
 
 export default function ExportTextView({
@@ -110,6 +115,7 @@ export default function ExportTextView({
   datasetDirection = "ltr",
   grammarFilter = DEFAULT_GRAMMAR_FILTER,
   colorRules = [],
+  hideSourceText = false,
 }: Props) {
   // Verse range picked in the export toolbar (null = the whole view). Every
   // per-word map below is built from the filtered list, so annotations whose
@@ -312,9 +318,42 @@ export default function ExportTextView({
     return m;
   }, [sceneBreaks]);
 
+  // Translation whose paragraph breaks drive the segments when source is
+  // hidden — the first visible translation, same as the live view.
+  const segmentTranslation = useMemo(
+    () => (hideSourceText ? availableTranslations[0] ?? null : null),
+    [hideSourceText, availableTranslations]
+  );
+
+  // verse-first source wordId → ordered segment keys for that verse. Must
+  // match the row keys VerseDisplay builds from `segmentTranslationAbbr`.
+  const tvSegKeysByVerseStart = useMemo(() => {
+    if (!segmentTranslation || !words.length) return null;
+    const abbr = segmentTranslation.abbreviation;
+    // Latest text per (chapter, verse) — DB has no unique constraint.
+    const textByVerse = new Map<string, { id: number; text: string }>();
+    for (const tv of translationVerseData[segmentTranslation.id] ?? []) {
+      const key = `${tv.chapter}:${tv.verse}`;
+      const prev = textByVerse.get(key);
+      if (!prev || tv.id > prev.id) textByVerse.set(key, { id: tv.id, text: tv.text });
+    }
+    const map = new Map<string, string[]>();
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      if (i > 0 && words[i - 1].verse === w.verse && words[i - 1].chapter === w.chapter) continue;
+      const text = textByVerse.get(`${w.chapter}:${w.verse}`)?.text ?? "";
+      const starts = translationSegmentStarts(tokenizeTranslationText(text).length, abbr, book, w.chapter, w.verse, paragraphBreakIds);
+      map.set(w.wordId, starts.map((st, si) => si === 0 ? w.wordId : `tv:${abbr}:${book}.${w.chapter}.${w.verse}.${st}`));
+    }
+    return map;
+  }, [segmentTranslation, words, translationVerseData, book, paragraphBreakIds]);
+
   // First word of every paragraph segment — needed by RstRelationOverlay
   const paragraphFirstWordIds = useMemo(() => {
     if (!words.length) return [];
+    if (tvSegKeysByVerseStart) {
+      return words.flatMap((w) => tvSegKeysByVerseStart.get(w.wordId) ?? []);
+    }
     return words
       .filter((w, i) =>
         i === 0 ||
@@ -322,7 +361,7 @@ export default function ExportTextView({
         words[i - 1].verse !== w.verse
       )
       .map((w) => w.wordId);
-  }, [words, paragraphBreakIds]);
+  }, [words, paragraphBreakIds, tvSegKeysByVerseStart]);
 
   const lineGroupTree = useMemo(
     () => buildLineGroupTree(lineGroups, paragraphFirstWordIds),
@@ -595,6 +634,8 @@ export default function ExportTextView({
               poetryClosureCompleteSet={poetryClosureCompleteSet}
               poetryClosureCompleteStartIds={poetryClosureCompleteStartIds}
               similarityMarkByWord={similarityMarkByWord}
+              hideSourceText={hideSourceText}
+              segmentTranslationAbbr={segmentTranslation?.abbreviation ?? null}
             />
             </div>
           );

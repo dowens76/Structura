@@ -29,6 +29,8 @@ import {
   getVcbVerses,
   getChapterMaxVerse,
   getNoteContents,
+  getWorkspaceById,
+  getAppSetting,
 } from "@/lib/db/queries";
 import type { TranslationVerse, TranslationFootnote } from "@/lib/db/schema";
 import type { TextSource } from "@/lib/morphology/types";
@@ -60,6 +62,10 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
   if (!passage) notFound();
 
   const workspaceId = await getActiveWorkspaceId();
+  // Translation-only workspaces hide the source text in the live view; the
+  // export must too (see ExportTextView's hideSourceText).
+  const workspace = await getWorkspaceById(workspaceId).catch(() => null);
+  const translationOnly = workspace?.translationOnly ?? false;
 
   const osisBook   = passage.book;
   const textSource = passage.textSource as TextSource;
@@ -157,9 +163,20 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
   // casing differences between localStorage and the DB abbreviation.
   // No fallback-to-all: showing all when only one was intended is more confusing
   // than showing none.
-  const requestedAbbrs = sp.t
+  // In a translation-only workspace a missing ?t= would export an empty page
+  // (no source, no translation), so fall back to the DB-backed active set —
+  // localStorage, which the export link reads, can be lost in the Tauri app
+  // when its server port changes.
+  let requestedAbbrs: string[] | null = sp.t
     ? String(sp.t).split(",").map((a) => decodeURIComponent(a.trim())).filter(Boolean)
     : null;
+  if (requestedAbbrs === null && translationOnly) {
+    try {
+      const raw = await getAppSetting("activeTranslations");
+      const stored: unknown = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(stored) && stored.length > 0) requestedAbbrs = stored.filter((a): a is string => typeof a === "string");
+    } catch { /* malformed setting — leave empty */ }
+  }
   const visibleTranslations = requestedAbbrs === null
     ? []
     : allTranslations.filter((t) =>
@@ -272,7 +289,7 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
 
   const printHeader: ExportPrintHeader = {
     title: passageLabel,
-    subtitle: `Structura · ${[textSource, ...activeTranslationAbbrevs].join(" – ")}`,
+    subtitle: `Structura · ${[...(translationOnly ? [] : [textSource]), ...activeTranslationAbbrevs].join(" – ")}`,
     authorName: authorName || undefined,
     mainIdea: parsedMeta.mainIdea || undefined,
     outlineHtml: outlineHtml || undefined,
@@ -335,6 +352,7 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
           interlinearSubMode={interlinearSubMode}
           grammarFilter={grammarFilter}
           colorRules={colorRules}
+          hideSourceText={translationOnly}
           constituentLabelMap={interlinearData.constituentLabelMap}
           constituentGroupMap={interlinearData.constituentGroupMap}
           transliterationFormatMap={interlinearData.transliterationFormatMap}
