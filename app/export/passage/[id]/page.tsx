@@ -106,6 +106,7 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
           getChapterWordArrows(osisBook, ch, textSource, workspaceId, versionId),
           getChapterLineAnnotations(osisBook, ch, textSource, workspaceId, versionId),
           getChapterRstRelations(osisBook, ch, textSource, workspaceId, versionId),
+          getChapterRstRelations(osisBook, ch, `tv:${textSource}`, workspaceId, versionId),
           getChapterLineGroups(osisBook, ch, textSource, workspaceId, versionId),
           getChapterPoetryNotations(osisBook, ch, workspaceId, versionId),
         ]);
@@ -125,8 +126,9 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
   const wordArrows          = perChapterResults.flatMap(([,,,,,,, wa]) => wa);
   const lineAnnotations     = perChapterResults.flatMap(([,,,,,,,, la]) => la);
   const rstRelations        = perChapterResults.flatMap(([,,,,,,,,, rr]) => rr);
-  const lineGroups          = perChapterResults.flatMap(([,,,,,,,,,, lg]) => lg);
-  const poetryNotations     = perChapterResults.flatMap(([,,,,,,,,,,, pn]) => pn);
+  const tvRstRelations      = perChapterResults.flatMap(([,,,,,,,,,, tr]) => tr);
+  const lineGroups          = perChapterResults.flatMap(([,,,,,,,,,,, lg]) => lg);
+  const poetryNotations     = perChapterResults.flatMap(([,,,,,,,,,,,, pn]) => pn);
 
   // Include built-in ULT and VCB translations (same as ChapterDisplay does).
   const ultBaseVersesByChapter = new Map(
@@ -346,6 +348,7 @@ export default async function ExportPassagePage({ params, searchParams }: PagePr
           wordArrows={wordArrows}
           lineAnnotations={lineAnnotations}
           rstRelations={rstRelations}
+          tvRstRelations={tvRstRelations}
           lineGroups={lineGroups}
           poetryNotations={poetryNotations}
           displayMode={displayMode}

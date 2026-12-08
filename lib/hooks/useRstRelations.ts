@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { RstRelation, RstCustomType } from "@/lib/db/schema";
 import { RELATIONSHIP_MAP } from "@/lib/morphology/clauseRelationships";
@@ -46,6 +46,8 @@ export interface UseRstRelationsReturn {
   setTvRstRelations: Dispatch<SetStateAction<RstRelation[]>>;
   rstRelationsLinked: boolean;
   setRstRelationsLinked: Dispatch<SetStateAction<boolean>>;
+  /** True when the translation side has groups the source side lacks (made unlinked). */
+  tvRstDiverged: boolean;
   rstEditingSide: "source" | "translation";
   setRstEditingSide: Dispatch<SetStateAction<"source" | "translation">>;
   // ── Editing state ───────────────────────────────────────────────────────────
@@ -99,6 +101,18 @@ export function useRstRelations({
   const [rstRolesSwapped, setRstRolesSwapped] = useState(false);
   const [showRstPicker, setShowRstPicker]     = useState(false);
   const [rstEditGroupId, setRstEditGroupId]   = useState<string | null>(null);
+
+  // Linked mode writes, retypes and deletes both sides by groupId, so a
+  // translation-side group with no source-side twin can only have come from
+  // unlinked editing. Such a tree must be drawn even when the Link toggle is
+  // on — that toggle lives in origin-scoped localStorage, so it doesn't travel
+  // with a backup restored elsewhere (Tauri → dev server) and can reset when
+  // the Tauri app's port changes, which used to hide these relations.
+  const tvRstDiverged = useMemo(() => {
+    if (!supportsLinkedTrees || tvRstRelations.length === 0) return false;
+    const srcGroups = new Set(rstRelations.map((r) => r.groupId));
+    return tvRstRelations.some((r) => !srcGroups.has(r.groupId));
+  }, [supportsLinkedTrees, rstRelations, tvRstRelations]);
 
   // Persist linked setting whenever it changes.
   useEffect(() => {
@@ -289,6 +303,7 @@ export function useRstRelations({
     setTvRstRelations,
     rstRelationsLinked,
     setRstRelationsLinked,
+    tvRstDiverged,
     rstEditingSide,
     setRstEditingSide,
     editingRst,

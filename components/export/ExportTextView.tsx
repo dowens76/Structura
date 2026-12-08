@@ -55,6 +55,8 @@ interface Props {
   wordArrows: WordArrow[];
   lineAnnotations: LineAnnotation[];
   rstRelations: RstRelation[];
+  /** Translation-side relations (`tv:<source>` rows). */
+  tvRstRelations?: RstRelation[];
   lineGroups: LineGroup[];
   poetryNotations: PoetryNotation[];
   // Interlinear mode — mirrors whatever the live chapter view currently has
@@ -102,6 +104,7 @@ export default function ExportTextView({
   wordArrows: allWordArrows,
   lineAnnotations,
   rstRelations: allRstRelations,
+  tvRstRelations: allTvRstRelations = [],
   lineGroups,
   poetryNotations,
   displayMode = "clean",
@@ -135,28 +138,48 @@ export default function ExportTextView({
   // there. A relation's member (segWordId) is either a segment's first word
   // or another relation's groupId, so a group is kept only if every member is
   // an in-range word or a kept group.
-  const rstRelations = useMemo(() => {
-    if (!verseRange) return allRstRelations;
+  const filterRstToRange = useMemo(() => {
+    if (!verseRange) return (rels: RstRelation[]) => rels;
     const inRange = new Set(words.map((w) => w.wordId));
-    const byGroup = new Map<string, RstRelation[]>();
-    for (const r of allRstRelations) {
-      const arr = byGroup.get(r.groupId);
-      if (arr) arr.push(r); else byGroup.set(r.groupId, [r]);
-    }
-    const memo = new Map<string, boolean>();
-    const keep = (groupId: string, seen: Set<string>): boolean => {
-      const cached = memo.get(groupId);
-      if (cached !== undefined) return cached;
-      if (seen.has(groupId)) return false; // malformed cycle
-      seen.add(groupId);
-      const ok = (byGroup.get(groupId) ?? []).every((r) =>
-        byGroup.has(r.segWordId) ? keep(r.segWordId, seen) : inRange.has(r.segWordId)
-      );
-      memo.set(groupId, ok);
-      return ok;
+    // Translation segment keys (`tv:ABBR:Book.Ch.V.wi`) aren't word ids —
+    // keep them when their verse falls inside the range.
+    const segInRange = (id: string) => {
+      if (inRange.has(id)) return true;
+      const m = /^tv:[^:]+:.+\.(\d+)\.(\d+)\.\d+$/.exec(id);
+      if (!m) return false;
+      const k = verseKey(Number(m[1]), Number(m[2]));
+      return k >= verseRange.from && k <= verseRange.to;
     };
-    return allRstRelations.filter((r) => keep(r.groupId, new Set()));
-  }, [allRstRelations, words, verseRange]);
+    return (rels: RstRelation[]) => {
+      const byGroup = new Map<string, RstRelation[]>();
+      for (const r of rels) {
+        const arr = byGroup.get(r.groupId);
+        if (arr) arr.push(r); else byGroup.set(r.groupId, [r]);
+      }
+      const memo = new Map<string, boolean>();
+      const keep = (groupId: string, seen: Set<string>): boolean => {
+        const cached = memo.get(groupId);
+        if (cached !== undefined) return cached;
+        if (seen.has(groupId)) return false; // malformed cycle
+        seen.add(groupId);
+        const ok = (byGroup.get(groupId) ?? []).every((r) =>
+          byGroup.has(r.segWordId) ? keep(r.segWordId, seen) : segInRange(r.segWordId)
+        );
+        memo.set(groupId, ok);
+        return ok;
+      };
+      return rels.filter((r) => keep(r.groupId, new Set()));
+    };
+  }, [words, verseRange]);
+  const rstRelations = useMemo(() => filterRstToRange(allRstRelations), [filterRstToRange, allRstRelations]);
+  // Translation-side tree, drawn only when it diverges from the source tree
+  // (made in unlinked mode) — linked-mode rows just mirror the source.
+  const tvRstRelations = useMemo(() => {
+    if (allTvRstRelations.length === 0) return undefined;
+    const srcGroups = new Set(allRstRelations.map((r) => r.groupId));
+    if (!allTvRstRelations.some((r) => !srcGroups.has(r.groupId))) return undefined;
+    return filterRstToRange(allTvRstRelations);
+  }, [filterRstToRange, allRstRelations, allTvRstRelations]);
 
   // Word arrows are drawn only when both ends are in the picked range.
   const wordArrows = useMemo(() => {
@@ -486,6 +509,7 @@ export default function ExportTextView({
       <div ref={containerRef} className="relative px-6 py-6 max-w-4xl mx-auto" data-png-crop-to="true">
         <RstRelationOverlay
           relations={rstRelations}
+          tvRelations={tvRstRelations}
           containerRef={containerRef}
           isHebrew={isHebrew}
           hasTranslation={hasTranslation}
@@ -622,7 +646,7 @@ export default function ExportTextView({
               annotRangeStartWordId={null}
               annotRangeEndWordId={null}
               showAnnotationCol={lineAnnotations.length > 0}
-              rstSourcePad={Math.max(rstRelations.length > 0 ? 48 : 0, lineGroups.length > 0 ? 32 : 0)}
+              rstSourcePad={Math.max(rstRelations.length > 0 || tvRstRelations ? 48 : 0, lineGroups.length > 0 ? 32 : 0)}
               lineSpacingMap={lineSpacingMap}
               translationFootnotes={verseFootnotes}
               showPoetryCol={symmetryMarks.length > 0 || balanceMarks.length > 0}

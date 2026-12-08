@@ -793,7 +793,7 @@ export default function ChapterDisplay({
   const {
     rstRelations, setRstRelations,
     tvRstRelations, setTvRstRelations,
-    rstRelationsLinked, setRstRelationsLinked,
+    rstRelationsLinked, setRstRelationsLinked, tvRstDiverged,
     rstEditingSide, setRstEditingSide,
     editingRst, setEditingRst,
     rstSegA, setRstSegA,
@@ -5834,7 +5834,7 @@ export default function ChapterDisplay({
         >
           <ChapterOverlays
             rstRelations={rstRelations}
-            tvRstRelations={!rstRelationsLinked ? tvRstRelations : undefined}
+            tvRstRelations={!rstRelationsLinked || tvRstDiverged ? tvRstRelations : undefined}
             editingTranslation={editingRst && !rstRelationsLinked && rstEditingSide === "translation"}
             editingRst={editingRst}
             rstSegA={rstSegA}

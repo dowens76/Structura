@@ -96,6 +96,7 @@ export default async function ExportChapterPage({ params, searchParams }: PagePr
     wordArrows,
     lineAnnotations,
     rstRelations,
+    tvRstRelations,
     lineGroups,
     poetryNotations,
   ] = await Promise.all([
@@ -112,6 +113,7 @@ export default async function ExportChapterPage({ params, searchParams }: PagePr
     getChapterWordArrows(osisBook, chapter, textSource, workspaceId, versionId),
     getChapterLineAnnotations(osisBook, chapter, textSource, workspaceId, versionId),
     getChapterRstRelations(osisBook, chapter, textSource, workspaceId, versionId),
+    getChapterRstRelations(osisBook, chapter, `tv:${textSource}`, workspaceId, versionId),
     getChapterLineGroups(osisBook, chapter, textSource, workspaceId, versionId),
     getChapterPoetryNotations(osisBook, chapter, workspaceId, versionId),
   ]);
@@ -293,6 +295,7 @@ export default async function ExportChapterPage({ params, searchParams }: PagePr
           wordArrows={wordArrows}
           lineAnnotations={lineAnnotations}
           rstRelations={rstRelations}
+          tvRstRelations={tvRstRelations}
           lineGroups={lineGroups}
           poetryNotations={poetryNotations}
           displayMode={displayMode}
