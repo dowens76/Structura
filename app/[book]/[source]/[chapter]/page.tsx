@@ -6,7 +6,6 @@ import Image from "next/image";
 import {
   getChapterWords, getChapterWordsRange, getBook, getBooksBySource, getBooksWithWords,
   getMaxChapterForSource, getTranslations,
-  getChapterRstRelations,
   getUltVerses, getUltTranslation, getVcbVerses, getVcbTranslation,
   getWorkspaceById,
   getLxxVerseTexts, getLxxVerseWords, getLxxTranslation,
@@ -154,11 +153,10 @@ export default async function ChapterPage({ params, searchParams }: PageProps) {
     initialWordTagRefs: [], initialLineIndents: [], initialSyllableStressOverrides: [], initialRstRelations: [],
     initialLineGroups: [],
     initialWordArrows: [], initialWordFormatting: [], initialSceneBreaks: [],
-    initialLineAnnotations: [], initialPoetryNotations: [], initialPoetryLineBracketExclusions: [], initialTextCriticalMarks: [],
+    initialLineAnnotations: [], initialPoetryNotations: [], initialPoetryLineBracketExclusions: [], initialTextCriticalMarks: [], initialTvRstRelations: [],
   };
   let initialCharacters: Awaited<ReturnType<typeof resolveVisibleCharacters>> = [];
   let initialWordTags: Awaited<ReturnType<typeof resolveVisibleWordTags>> = [];
-  let initialTvRstRelations: Awaited<ReturnType<typeof getChapterRstRelations>> = [];
   let bookWideData: Awaited<ReturnType<typeof getScriptureLocusBookWideData>> = { bookSceneBreaks: [], bookMaxVerses: new Map() };
   let translationVerseData: Record<number, TranslationVerse[]> = {};
   let initialTranslationFootnotes: Record<number, TranslationFootnote[]> = {};
@@ -193,10 +191,9 @@ export default async function ChapterPage({ params, searchParams }: PageProps) {
     editingData = ed;
     bookWideData = bookWide;
 
-    [initialCharacters, initialWordTags, initialTvRstRelations] = await Promise.all([
+    [initialCharacters, initialWordTags] = await Promise.all([
       resolveVisibleCharacters({ books: [osisBook], chapters: [{ book: osisBook, chapter }] }, workspaceId),
       resolveVisibleWordTags({ books: [osisBook], chapters: [{ book: osisBook, chapter }] }, workspaceId),
-      getChapterRstRelations(osisBook, chapter, `tv:${textSource}`, workspaceId, activeVersionId),
     ]);
 
     [translationVerseData, initialTranslationFootnotes] = await Promise.all([
@@ -438,7 +435,7 @@ export default async function ChapterPage({ params, searchParams }: PageProps) {
             initialSyllableStressOverrides={editingData.initialSyllableStressOverrides}
             initialRstRelations={editingData.initialRstRelations}
             initialLineGroups={editingData.initialLineGroups}
-            initialTvRstRelations={initialTvRstRelations}
+            initialTvRstRelations={editingData.initialTvRstRelations}
             initialWordArrows={editingData.initialWordArrows}
             initialWordFormatting={editingData.initialWordFormatting}
             initialSceneBreaks={editingData.initialSceneBreaks}

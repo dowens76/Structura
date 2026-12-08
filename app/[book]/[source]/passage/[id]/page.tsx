@@ -181,7 +181,7 @@ export default async function PassagePage({ params, searchParams }: PageProps) {
 
   const {
     initialParagraphBreakIds, initialHorizontalLineIds, initialCharacterRefs, initialSpeechSections,
-    initialWordTagRefs, initialLineIndents, initialSyllableStressOverrides, initialRstRelations, initialLineGroups,
+    initialWordTagRefs, initialLineIndents, initialSyllableStressOverrides, initialRstRelations, initialTvRstRelations, initialLineGroups,
     initialWordArrows, initialWordFormatting, initialSceneBreaks,
     initialLineAnnotations, initialPoetryNotations, initialPoetryLineBracketExclusions, initialTextCriticalMarks,
   } = editingData;
@@ -373,6 +373,7 @@ export default async function PassagePage({ params, searchParams }: PageProps) {
           lxxTranslation={lxxTranslation}
           initialTextCriticalMarks={initialTextCriticalMarks}
           initialRstRelations={initialRstRelations}
+          initialTvRstRelations={initialTvRstRelations}
           initialLineGroups={initialLineGroups}
           initialWordArrows={initialWordArrows}
           initialWordFormatting={initialWordFormatting}

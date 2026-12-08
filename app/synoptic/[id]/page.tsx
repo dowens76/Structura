@@ -82,7 +82,7 @@ async function loadColumnData(passage: Passage, workspaceId: number): Promise<Sy
 
   const {
     initialParagraphBreakIds, initialHorizontalLineIds, initialCharacterRefs, initialSpeechSections,
-    initialWordTagRefs, initialLineIndents, initialSyllableStressOverrides, initialRstRelations, initialLineGroups,
+    initialWordTagRefs, initialLineIndents, initialSyllableStressOverrides, initialRstRelations, initialTvRstRelations, initialLineGroups,
     initialWordArrows, initialWordFormatting, initialSceneBreaks,
     initialLineAnnotations, initialPoetryNotations, initialPoetryLineBracketExclusions, initialTextCriticalMarks,
   } = editingData;
@@ -140,6 +140,7 @@ async function loadColumnData(passage: Passage, workspaceId: number): Promise<Sy
       initialLineIndents,
       initialSyllableStressOverrides,
       initialRstRelations,
+      initialTvRstRelations,
       initialLineGroups,
       initialWordArrows,
       initialWordFormatting,

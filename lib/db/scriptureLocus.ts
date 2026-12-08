@@ -39,7 +39,7 @@ export interface ChapterLocus {
 /**
  * Per-chapter editing data (paragraph breaks, character refs, speech
  * sections, word-tag refs, line indents, syllable/stress overrides, RST
- * relations, word arrows, word formatting, scene breaks, line annotations,
+ * relations (source and translation side), word arrows, word formatting, scene breaks, line annotations,
  * poetry notations, poetry line bracket exclusions, text-critical marks),
  * flattened across every locus.
  */
@@ -68,6 +68,9 @@ export async function getScriptureLocusEditingData(
         getChapterLineAnnotations(book, chapter, textSource, workspaceId, versionId),
         getChapterPoetryNotations(book, chapter, workspaceId, versionId),
         getChapterPoetryLineBracketExclusions(book, chapter, workspaceId, versionId),
+        // Translation-side RST tree (drawn on the translation column; see
+        // useRstRelations' tvRstDiverged).
+        getChapterRstRelations(book, chapter, `tv:${textSource}`, workspaceId, versionId),
       ]);
     })
   );
@@ -95,6 +98,7 @@ export async function getScriptureLocusEditingData(
     initialLineAnnotations:   perChapterResults.flatMap(([,,,,,,,,,,,, la]) => la),
     initialPoetryNotations:   perChapterResults.flatMap(([,,,,,,,,,,,,, pn]) => pn),
     initialPoetryLineBracketExclusions: perChapterResults.flatMap(([,,,,,,,,,,,,,, plbe]) => plbe),
+    initialTvRstRelations:    perChapterResults.flatMap(([,,,,,,,,,,,,,,, tvr]) => tvr),
     initialTextCriticalMarks,
   };
 }
