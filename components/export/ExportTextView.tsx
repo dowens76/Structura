@@ -278,8 +278,14 @@ export default function ExportTextView({
     [wordTagRefs]
   );
 
+  // Source and translation indents are stored separately: tv:-prefixed wordIds
+  // hold the translation column's indent level (same split as ChapterDisplay).
   const lineIndentMap = useMemo(
-    () => new Map(lineIndents.map((li) => [li.wordId, li.indentLevel])),
+    () => new Map(lineIndents.filter((li) => !li.wordId.startsWith("tv:")).map((li) => [li.wordId, li.indentLevel])),
+    [lineIndents]
+  );
+  const tvLineIndentMap = useMemo(
+    () => new Map(lineIndents.filter((li) => li.wordId.startsWith("tv:")).map((li) => [li.wordId.slice(3), li.indentLevel])),
     [lineIndents]
   );
 
@@ -634,6 +640,7 @@ export default function ExportTextView({
               editingWordTags={false}
               highlightWordTagIds={allWordTagIds}
               lineIndentMap={lineIndentMap}
+              translationIndentMap={tvLineIndentMap}
               wordToParaStart={wordToParaStart}
               editingIndents={false}
               onSetSegmentIndent={noop}
