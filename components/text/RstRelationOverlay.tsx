@@ -1239,7 +1239,13 @@ export default function RstRelationOverlay({
           // Source text hidden (e.g. translation-only workspace): the source dot
           // would float over an invisible column, so only draw it while editing
           // when there is no translation column to put the selector dot in.
-          if (!hideSourceTree || (editing && !hasTranslation)) {
+          // Outside editing, a side only gets a dot for a segment its own tree
+          // uses — a segment related only on the translation side (unlinked
+          // mode) has no source role and used to get a stray amber source dot.
+          const onSrcSide = editing || relatedSegIds.has(wordId);
+          const onTransSide = editing || (tvRelations ? tvRelatedSegIds : relatedSegIds).has(wordId);
+
+          if (onSrcSide && (!hideSourceTree || (editing && !hasTranslation))) {
             dots.push(
               <circle
                 key={`${wordId}-src`}
@@ -1253,7 +1259,7 @@ export default function RstRelationOverlay({
             );
           }
 
-          if (hasTranslation) {
+          if (hasTranslation && onTransSide) {
             const txLeft = pos.transLeftX ?? refTransLeftX;
             if (txLeft !== undefined) {
               const tvRole = (tvRelations ?? relations).find(rel => rel.segWordId === wordId)?.role;

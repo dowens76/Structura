@@ -510,6 +510,7 @@ export default function ExportTextView({
         <RstRelationOverlay
           relations={rstRelations}
           tvRelations={tvRstRelations}
+          hideSourceTree={hideSourceText}
           containerRef={containerRef}
           isHebrew={isHebrew}
           hasTranslation={hasTranslation}
