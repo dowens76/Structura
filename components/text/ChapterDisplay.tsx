@@ -247,6 +247,16 @@ function writeLocal<T>(key: string, value: T): void {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* quota exceeded */ }
 }
 
+/** Viewport y of the top of the text area actually visible inside the
+ *  chapter scroll container — i.e. below the sticky toolbar, which is a child
+ *  of the container and covers its top edge. */
+function textVisibleTop(container: HTMLElement): number {
+  const top = container.getBoundingClientRect().top;
+  const toolbar = container.querySelector<HTMLElement>(":scope > [data-chapter-toolbar-area]");
+  if (!toolbar) return top;
+  return Math.max(top, toolbar.getBoundingClientRect().bottom);
+}
+
 export default function ChapterDisplay({
   words,
   book,
@@ -387,6 +397,9 @@ export default function ChapterDisplay({
   });
   const notesSyncedRef   = useRef(notesSynced);
   const syncTimerRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Set while the text is scrolling because the notes pane asked it to, so
+   *  the text→notes sync doesn't echo that scroll back. */
+  const textProgrammaticScrollRef = useRef(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [bibleOpen, setBibleOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -401,7 +414,7 @@ export default function ChapterDisplay({
   const [intertextualVerseKeys, setIntertextualVerseKeys] = useState<Set<string>>(new Set());
   const [searchHits, setSearchHits] = useState<Set<string>>(new Set());
   const [searchRequest, setSearchRequest] = useState<{ query: string; source: string; nonce: number } | null>(null);
-  const [notesScrollVerse, setNotesScrollVerse] = useState<{ ch: number; v: number } | null>(null);
+  const [notesScrollVerse, setNotesScrollVerse] = useState<{ ch: number; v: number; fromSync?: boolean } | null>(null);
 
   // ── Text Critical Markup ─────────────────────────────────────────────────────
   const [tcMarkMap, setTcMarkMap] = useState<Map<string, string>>(
@@ -2308,23 +2321,34 @@ export default function ChapterDisplay({
   // chapters/books) so this works identically whether `words` covers one
   // chapter or a whole passage.
   // Placed after orderedVerses so the dependency is in scope.
+  //
+  // The toolbar is a sticky child of the scroll container, so it covers the
+  // container's top edge: "topmost visible" is measured from the toolbar's
+  // bottom, not the container's top — otherwise the verse hidden behind the
+  // toolbar is picked and the notes land several verses early.
   useEffect(() => {
     if (!notesOpen) return;
     const container = textContainerRef.current;
     if (!container) return;
 
     function syncNow() {
+      // A scroll we made ourselves (following the notes pane) — don't echo
+      // it back to the notes, which would fight the user's notes scrolling.
+      if (textProgrammaticScrollRef.current) {
+        textProgrammaticScrollRef.current = false;
+        return;
+      }
       if (!notesSyncedRef.current) return;
-      const containerTop = container!.getBoundingClientRect().top;
+      const visibleTop = textVisibleTop(container!);
       const elements = container!.querySelectorAll<HTMLElement>("[data-passage-verse-key]");
       // First verse (in document order) not yet scrolled fully past the
-      // container's top edge is the topmost currently-visible one.
+      // visible top edge is the topmost currently-visible one.
       for (const el of elements) {
-        if (el.getBoundingClientRect().bottom <= containerTop) continue;
+        if (el.getBoundingClientRect().bottom <= visibleTop + 1) continue;
         const key = el.dataset.passageVerseKey;
         if (!key) continue;
         const [, ch, v] = key.split(":").map(Number);
-        if (!isNaN(ch) && !isNaN(v)) setNotesScrollVerse({ ch, v });
+        if (!isNaN(ch) && !isNaN(v)) setNotesScrollVerse({ ch, v, fromSync: true });
         return;
       }
     }
@@ -2339,6 +2363,24 @@ export default function ChapterDisplay({
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     };
   }, [notesOpen, orderedVerses]);
+
+  // Notes → text: the notes pane reports the verse now at its top (when sync
+  // is on); scroll the text so that verse sits just below the sticky toolbar.
+  const handleNotesVisibleVerse = useCallback((ref: { ch: number; v: number }) => {
+    if (!notesSyncedRef.current) return;
+    const container = textContainerRef.current;
+    if (!container) return;
+    const el = container.querySelector<HTMLElement>(
+      `[data-passage-verse-key$="${CSS.escape(`:${ref.ch}:${ref.v}`)}"]`
+    );
+    if (!el) return;
+    const delta = el.getBoundingClientRect().top - textVisibleTop(container);
+    const max = container.scrollHeight - container.clientHeight;
+    const target = Math.max(0, Math.min(max, container.scrollTop + delta));
+    if (Math.abs(target - container.scrollTop) < 2) return;
+    textProgrammaticScrollRef.current = true;
+    container.scrollTo({ top: target, behavior: "smooth" });
+  }, []);
 
   // Find-in-page: source word hits (ordered by position in chapter)
   // Find-in-page: source word hits (ordered by position in chapter).
@@ -7844,6 +7886,7 @@ export default function ChapterDisplay({
             onClose={() => setNotesOpen(false)}
             synced={notesSynced}
             onSyncToggle={toggleNotesSync}
+            onVisibleVerseChange={handleNotesVisibleVerse}
           />
         </ResizablePane>
       )}

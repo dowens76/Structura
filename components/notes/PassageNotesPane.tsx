@@ -36,12 +36,16 @@ interface PassageNotesPaneProps {
   isWholeChapter?: boolean;
   /** The chapter number when isWholeChapter is true */
   wholeChapterNum?: number;
-  /** Verse to scroll to when a verse number is clicked in the text */
-  scrollToVerse: VerseRef | null;
+  /** Verse to scroll to — a verse number clicked in the text, or (when
+   *  `fromSync`) the verse now at the top of the text while sync is on */
+  scrollToVerse: (VerseRef & { fromSync?: boolean }) | null;
   onScrollHandled: () => void;
   onClose: () => void;
   synced?: boolean;
   onSyncToggle?: () => void;
+  /** Called (only while `synced`) with the verse now at the top of the notes
+   *  after the user scrolls them, so the text can follow. */
+  onVisibleVerseChange?: (ref: VerseRef) => void;
 }
 
 export default function PassageNotesPane({
@@ -58,9 +62,13 @@ export default function PassageNotesPane({
   onClose,
   synced = false,
   onSyncToggle,
+  onVisibleVerseChange,
 }: PassageNotesPaneProps) {
   const { t } = useTranslation();
   const paneRef = useRef<HTMLDivElement>(null);
+  /** Set while the pane is scrolling because the text asked it to, so the
+   *  notes→text sync doesn't echo that scroll back. */
+  const programmaticScrollRef = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -165,14 +173,81 @@ export default function PassageNotesPane({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passageId, book]);
 
-  // Scroll to a verse section when triggered by clicking a verse label
+  // Scroll to a verse section when triggered by clicking a verse label or by
+  // the text→notes sync. Scrolls the pane itself rather than calling
+  // scrollIntoView, which also scrolls every scrollable ancestor and can be
+  // cancelled by a concurrent smooth scroll elsewhere on the page.
   useEffect(() => {
     if (!scrollToVerse || !loaded || !paneRef.current) return;
+    const pane = paneRef.current;
     const key = `verse:${book}.${scrollToVerse.ch}.${scrollToVerse.v}`;
-    const el = paneRef.current.querySelector(`[data-note-key="${CSS.escape(key)}"]`);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    const el = pane.querySelector<HTMLElement>(`[data-note-key="${CSS.escape(key)}"]`);
+    if (el) {
+      const delta = el.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+      const max = pane.scrollHeight - pane.clientHeight;
+      const target = Math.max(0, Math.min(max, pane.scrollTop + delta));
+      if (Math.abs(target - pane.scrollTop) >= 2) {
+        programmaticScrollRef.current = true;
+        pane.scrollTo({ top: target, behavior: "smooth" });
+      }
+    }
     onScrollHandled();
   }, [scrollToVerse, loaded, book, onScrollHandled]);
+
+  // Notes → text: when synced, report the verse whose note is at the top of
+  // the pane once the user stops scrolling. A chapter-note heading maps to
+  // that chapter's first verse; the summary/passage/book blocks map to none.
+  const syncedRef = useRef(synced);
+  const onVisibleVerseChangeRef = useRef(onVisibleVerseChange);
+  const orderedVersesRef = useRef(orderedVerses);
+  useEffect(() => {
+    syncedRef.current = synced;
+    onVisibleVerseChangeRef.current = onVisibleVerseChange;
+    orderedVersesRef.current = orderedVerses;
+  });
+  useEffect(() => {
+    const pane = paneRef.current;
+    if (!pane) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function syncNow() {
+      if (programmaticScrollRef.current) {
+        programmaticScrollRef.current = false;
+        return;
+      }
+      if (!syncedRef.current || !onVisibleVerseChangeRef.current) return;
+      const paneTop = pane!.getBoundingClientRect().top;
+      const els = pane!.querySelectorAll<HTMLElement>("[data-note-key]");
+      for (const el of els) {
+        if (el.getBoundingClientRect().bottom <= paneTop + 1) continue;
+        const key = el.dataset.noteKey ?? "";
+        let m = key.match(/^verse:.+\.(\d+)\.(\d+)$/);
+        if (m) {
+          onVisibleVerseChangeRef.current({ ch: Number(m[1]), v: Number(m[2]) });
+          return;
+        }
+        m = key.match(/^chapter:.+\.(\d+)$/);
+        if (m) {
+          const ch = Number(m[1]);
+          const first = orderedVersesRef.current.find((ov) => ov.ch === ch);
+          if (first) onVisibleVerseChangeRef.current({ ch, v: first.v });
+          return;
+        }
+        // Book note / summary / passage note at the top: nothing to follow.
+        return;
+      }
+    }
+
+    function onScroll() {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(syncNow, 300);
+    }
+    pane.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      pane.removeEventListener("scroll", onScroll);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
 
   // Focus search input when opened
   useEffect(() => {
@@ -418,13 +493,17 @@ export default function PassageNotesPane({
           </div>
         )}
 
-        <ChapterSummarySection
-          metaKey={summaryMetaKey}
-          sermonKey={summarySermonKey}
-          book={book}
-          chapter={isWholeChapter ? wholeChapterNum : undefined}
-          searchQuery={q || undefined}
-        />
+        {/* data-note-key only so the notes→text sync sees the summary as
+            "not a verse" when it's at the top, rather than skipping past it */}
+        <div data-note-key="summary">
+          <ChapterSummarySection
+            metaKey={summaryMetaKey}
+            sermonKey={summarySermonKey}
+            book={book}
+            chapter={isWholeChapter ? wholeChapterNum : undefined}
+            searchQuery={q || undefined}
+          />
+        </div>
         {!loaded ? (
           <div className="px-4 py-6 text-xs text-stone-400 dark:text-stone-500">Loading…</div>
         ) : (
