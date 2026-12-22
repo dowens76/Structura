@@ -58,6 +58,7 @@ import { useTranslation } from "@/lib/i18n/LocaleContext";
 import { CONTIGUOUS_BOOK_PAIRS, CONTIGUOUS_BOOK_PREV, OSIS_BOOK_NAMES, OSIS_REF_BOOK_NAMES } from "@/lib/utils/osis";
 import AddressBar from "@/components/ui/AddressBar";
 import { APPLY_BOOKMARK_VIEW_EVENT, type BookmarkView } from "@/components/navigation/BookmarkButton";
+import { textVisibleTop, useScrollAnchor } from "@/components/text/useScrollAnchor";
 
 /** Normalize text for diacritic-insensitive find-in-page matching.
  *  Strips Hebrew cantillation/vowel marks and Greek/Latin combining diacritics
@@ -245,16 +246,6 @@ function readLocal<T>(key: string, fallback: T): T {
 }
 function writeLocal<T>(key: string, value: T): void {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* quota exceeded */ }
-}
-
-/** Viewport y of the top of the text area actually visible inside the
- *  chapter scroll container — i.e. below the sticky toolbar, which is a child
- *  of the container and covers its top edge. */
-function textVisibleTop(container: HTMLElement): number {
-  const top = container.getBoundingClientRect().top;
-  const toolbar = container.querySelector<HTMLElement>(":scope > [data-chapter-toolbar-area]");
-  if (!toolbar) return top;
-  return Math.max(top, toolbar.getBoundingClientRect().bottom);
 }
 
 export default function ChapterDisplay({
@@ -2314,6 +2305,10 @@ export default function ChapterDisplay({
     )
   );
   const wholeChapterNum = isWholeChapter ? (orderedVerses[0]?.ch ?? chapter) : undefined;
+
+  // Hold the text being read in place when a toggle (¶, RST, annotations, …)
+  // changes the height of content above it — see useScrollAnchor.
+  useScrollAnchor(textContainerRef, orderedVerses);
 
   // Track topmost visible verse and sync the notes pane when notesSynced is
   // on. Driven by a scroll listener + geometry check rather than
@@ -5878,6 +5873,7 @@ export default function ChapterDisplay({
         <div
           data-chapter-scroll-container
           className="flex-1 overflow-y-auto relative flex flex-col min-h-0"
+          style={{ overflowAnchor: "none" }}
           ref={textContainerRef}
         >
           <ChapterOverlays
