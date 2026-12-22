@@ -54,16 +54,19 @@ mkdirSync(DMG_DIR, { recursive: true });
 const DMG = path.join(DMG_DIR, `Structura_${version}_${archSuffix}.dmg`);
 
 // Detach any lingering mounted Structura volumes
-try {
-  const vols = execSync("ls /Volumes/ 2>/dev/null", { encoding: "utf-8" });
-  for (const vol of vols.split("\n")) {
-    if (vol.toLowerCase().startsWith("structura")) {
-      try {
-        execSync(`hdiutil detach "/Volumes/${vol}" -force`, { stdio: "ignore" });
-      } catch { /* ignore */ }
+function detachStructuraVolumes() {
+  try {
+    const vols = execSync("ls /Volumes/ 2>/dev/null", { encoding: "utf-8" });
+    for (const vol of vols.split("\n")) {
+      if (vol.toLowerCase().startsWith("structura")) {
+        try {
+          execSync(`hdiutil detach "/Volumes/${vol}" -force`, { stdio: "ignore" });
+        } catch { /* ignore */ }
+      }
     }
-  }
-} catch { /* ignore */ }
+  } catch { /* ignore */ }
+}
+detachStructuraVolumes();
 
 if (existsSync(DMG)) {
   rmSync(DMG);
@@ -85,16 +88,29 @@ const spec = {
 const specPath = path.join(ROOT, ".appdmg-spec.json");
 writeFileSync(specPath, JSON.stringify(spec, null, 2));
 
-console.log(`Creating DMG: ${path.basename(DMG)}…`);
+// appdmg occasionally fails on GitHub's macOS runners at "Unmounting
+// temporary image" (hdiutil detach: "No such file or directory") — a
+// transient runner problem, and appdmg only retries detach on "resource
+// busy". On failure appdmg removes both its temporary and target images, so
+// a clean retry is safe.
+const MAX_ATTEMPTS = 3;
 try {
-  const result = spawnSync(
-    path.join(ROOT, "node_modules/.bin/appdmg"),
-    [specPath, DMG],
-    { stdio: "inherit", cwd: ROOT }
-  );
-  if (result.status !== 0) {
-    console.error("appdmg failed.");
-    process.exit(result.status ?? 1);
+  for (let attempt = 1; ; attempt++) {
+    console.log(`Creating DMG: ${path.basename(DMG)}…${attempt > 1 ? ` (attempt ${attempt}/${MAX_ATTEMPTS})` : ""}`);
+    const result = spawnSync(
+      path.join(ROOT, "node_modules/.bin/appdmg"),
+      [specPath, DMG],
+      { stdio: "inherit", cwd: ROOT }
+    );
+    if (result.status === 0 && existsSync(DMG)) break;
+    if (attempt >= MAX_ATTEMPTS) {
+      console.error(`appdmg failed after ${MAX_ATTEMPTS} attempts.`);
+      process.exit(result.status || 1);
+    }
+    console.error(`appdmg failed (exit ${result.status}); retrying in 10 s…`);
+    detachStructuraVolumes();
+    if (existsSync(DMG)) rmSync(DMG);
+    execSync("sleep 10");
   }
 } finally {
   rmSync(specPath, { force: true });
