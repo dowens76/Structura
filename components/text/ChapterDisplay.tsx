@@ -1617,7 +1617,11 @@ export default function ChapterDisplay({
   const annotationsBySegment = useMemo<Map<string, SegAnnotationEntry[]>>(() => {
     const segIds = paragraphFirstWordIds;
     const posMap = new Map(segIds.map((id, i) => [id, i]));
-    const map = new Map<string, SegAnnotationEntry[]>();
+    // Bucket by segment position first, then insert into the Map in text
+    // order: consumers (e.g. VerseDisplay's theme subscripts A₁, A₂, …) walk
+    // the Map's insertion order and expect it to be document order, not the
+    // order the annotations were created in.
+    const buckets: SegAnnotationEntry[][] = segIds.map(() => []);
     for (const ann of lineAnnotations) {
       const startPos = posMap.get(ann.startWordId) ?? -1;
       const endPos   = posMap.get(ann.endWordId)   ?? -1;
@@ -1625,11 +1629,13 @@ export default function ChapterDisplay({
       const lo = startPos;
       const hi = endPos >= 0 ? Math.max(startPos, endPos) : startPos;
       for (let i = lo; i <= hi; i++) {
-        const segId = segIds[i];
-        if (!map.has(segId)) map.set(segId, []);
-        map.get(segId)!.push({ annotation: ann, isStart: i === lo, isEnd: i === hi });
+        buckets[i].push({ annotation: ann, isStart: i === lo, isEnd: i === hi });
       }
     }
+    const map = new Map<string, SegAnnotationEntry[]>();
+    segIds.forEach((segId, i) => {
+      if (buckets[i].length > 0) map.set(segId, buckets[i]);
+    });
     return map;
   }, [lineAnnotations, paragraphFirstWordIds]);
 

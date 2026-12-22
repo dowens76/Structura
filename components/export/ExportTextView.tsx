@@ -423,18 +423,29 @@ export default function ExportTextView({
     // Segment positions come from the full view (allWordIndex) so a clause
     // label that starts before or ends after the picked verse range still
     // shows on its in-range segments.
-    const map = new Map<string, SegAnnotationEntry[]>();
+    // Map keys are inserted in text order (segments sorted by position) so
+    // VerseDisplay's theme subscripts (A₁, A₂, …) number by document order,
+    // not by the order the annotations were created in.
+    const orderedSegIds = [...paragraphFirstWordIds].sort(
+      (a, b) => (allWordIndex.get(a) ?? -1) - (allWordIndex.get(b) ?? -1)
+    );
+    const buckets = new Map<string, SegAnnotationEntry[]>();
     for (const ann of lineAnnotations) {
       const lo = allWordIndex.get(ann.startWordId) ?? -1;
       if (lo < 0) continue;
       const endIdx = allWordIndex.get(ann.endWordId) ?? -1;
       const hi = endIdx >= 0 ? Math.max(lo, endIdx) : lo;
-      for (const segId of paragraphFirstWordIds) {
+      for (const segId of orderedSegIds) {
         const i = allWordIndex.get(segId) ?? -1;
         if (i < lo || i > hi) continue;
-        if (!map.has(segId)) map.set(segId, []);
-        map.get(segId)!.push({ annotation: ann, isStart: i === lo, isEnd: i === hi });
+        if (!buckets.has(segId)) buckets.set(segId, []);
+        buckets.get(segId)!.push({ annotation: ann, isStart: i === lo, isEnd: i === hi });
       }
+    }
+    const map = new Map<string, SegAnnotationEntry[]>();
+    for (const segId of orderedSegIds) {
+      const list = buckets.get(segId);
+      if (list) map.set(segId, list);
     }
     return map;
   }, [lineAnnotations, paragraphFirstWordIds, allWordIndex]);
