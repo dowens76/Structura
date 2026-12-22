@@ -175,6 +175,10 @@ interface VerseDisplayProps {
    *  column matters. Defaults to false (unchanged in the regular chapter/
    *  passage view). */
   compactVerseLabels?: boolean;
+  /** When true, the gaps between verses and paragraphs shrink by ~60%
+   *  (mb-4→mb-1.5, mt-5→mt-2, pt/pb-4→pt/pb-1.5, mt-4→mt-1.5) — used by the
+   *  passage export, where the screen spacing wastes a lot of paper. */
+  compactVerseSpacing?: boolean;
   prevVerseLastWordId: string | null;
   nextVerseFirstWordId: string | null;
   editingRefs: boolean;
@@ -1597,6 +1601,7 @@ export default function VerseDisplay({
   editingWordCompare = false,
   wordCompareRangeStartWordId = null,
   compactVerseLabels = false,
+  compactVerseSpacing = false,
   prevVerseLastWordId,
   nextVerseFirstWordId,
   editingRefs,
@@ -3051,7 +3056,7 @@ export default function VerseDisplay({
     return (
       <div
         id={`verse-${verseNum}`}
-        className={`${verseStartsNewParagraph && verseSpacingOverride === undefined ? "mt-5" : ""} ${(speechContinuesIntoNext || annotContinuesIntoNext) ? "" : "mb-4"}`}
+        className={`${verseStartsNewParagraph && verseSpacingOverride === undefined ? (compactVerseSpacing ? "mt-2" : "mt-5") : ""} ${(speechContinuesIntoNext || annotContinuesIntoNext) ? "" : (compactVerseSpacing ? "mb-1.5" : "mb-4")}`}
         style={verseSpacingOverride !== undefined ? { marginTop: verseSpacingOverride } : undefined}
       >
         {showVerseSeparator && renderSegSeparator(firstWordId!)}
@@ -3284,9 +3289,9 @@ export default function VerseDisplay({
       id={`verse-${verseNum}`}
       className={`${
         (speechContinuesIntoNext || annotContinuesIntoNext) ? "" : "border-b border-[var(--border)]"
-      } ${(speechContinuesFromPrev || annotContinuesFromPrev) ? "pt-0" : "pt-4"} ${
-        (speechContinuesIntoNext || annotContinuesIntoNext) ? "pb-0" : "pb-4"
-      } last:border-0${verseStartsNewParagraph && !(speechContinuesFromPrev || annotContinuesFromPrev) && verseSpacingOverrideMulti === undefined ? " mt-4" : ""}`}
+      } ${(speechContinuesFromPrev || annotContinuesFromPrev) ? "pt-0" : (compactVerseSpacing ? "pt-1.5" : "pt-4")} ${
+        (speechContinuesIntoNext || annotContinuesIntoNext) ? "pb-0" : (compactVerseSpacing ? "pb-1.5" : "pb-4")
+      } last:border-0${verseStartsNewParagraph && !(speechContinuesFromPrev || annotContinuesFromPrev) && verseSpacingOverrideMulti === undefined ? (compactVerseSpacing ? " mt-1.5" : " mt-4") : ""}`}
       style={verseSpacingOverrideMulti !== undefined ? { marginTop: verseSpacingOverrideMulti } : undefined}
     >
       {showVerseSeparator && renderSegSeparator(firstWordId!)}

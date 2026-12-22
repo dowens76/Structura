@@ -523,7 +523,22 @@ export default function ExportTextView({
 
       {/* containerRef: content container — overlay SVGs are absolute inside this */}
       {/* data-png-crop-to: ExportLayout uses this rect to strip empty side margins from the PNG */}
-      <div ref={containerRef} className="relative px-6 py-6 max-w-4xl mx-auto" data-png-crop-to="true">
+      {/* --source-lh: the screen line height (2.5× Hebrew, 2.25× Greek) leaves
+          far too much air between wrapped lines in an export. Cut the space
+          above the glyphs by 60%: 1 + 1.5×0.4 = 1.6 (Hebrew), 1 + 1.25×0.4 = 1.5 (Greek). */}
+      <div
+        ref={containerRef}
+        className="relative px-6 py-6 max-w-4xl mx-auto"
+        data-png-crop-to="true"
+        style={{
+          "--source-lh": isHebrew ? "1.6" : "1.5",
+          // Half-leading = (line-height − 1) / 2 × font size; keeps the verse
+          // labels aligned with the first text line at the tighter height.
+          "--source-half-leading": isHebrew
+            ? "calc(0.3 * var(--hebrew-font-size, 1.375rem))"
+            : "calc(0.25 * var(--greek-font-size, 1.25rem))",
+        } as React.CSSProperties}
+      >
         <RstRelationOverlay
           relations={rstRelations}
           tvRelations={tvRstRelations}
@@ -667,6 +682,7 @@ export default function ExportTextView({
               showAnnotationCol={lineAnnotations.length > 0}
               rstSourcePad={Math.max(rstRelations.length > 0 || tvRstRelations ? 48 : 0, lineGroups.length > 0 ? 32 : 0)}
               lineSpacingMap={lineSpacingMap}
+              compactVerseSpacing
               translationFootnotes={verseFootnotes}
               showPoetryCol={symmetryMarks.length > 0 || balanceMarks.length > 0}
               poetryWordMarkMap={poetryWordMarkMap}
